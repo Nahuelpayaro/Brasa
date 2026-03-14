@@ -1,5 +1,10 @@
-import { put } from '@vercel/blob'
+import { createClient } from '@supabase/supabase-js'
 import { type NextRequest, NextResponse } from 'next/server'
+
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+)
 
 export async function POST(request: NextRequest) {
   try {
@@ -13,10 +18,18 @@ export async function POST(request: NextRequest) {
     const uploadedUrls: string[] = []
 
     for (const file of files) {
-      const blob = await put(`asados/${Date.now()}-${file.name}`, file, {
-        access: 'public',
-      })
-      uploadedUrls.push(blob.url)
+      const ext = file.name.split('.').pop()
+      const path = `${Date.now()}-${crypto.randomUUID()}.${ext}`
+
+      const arrayBuffer = await file.arrayBuffer()
+      const { error } = await supabase.storage
+        .from('fotos')
+        .upload(path, arrayBuffer, { contentType: file.type })
+
+      if (error) throw error
+
+      const { data } = supabase.storage.from('fotos').getPublicUrl(path)
+      uploadedUrls.push(data.publicUrl)
     }
 
     return NextResponse.json({ urls: uploadedUrls })
