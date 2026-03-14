@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { ArrowRight, Calculator, CheckCircle, Pencil, Save } from 'lucide-react'
 import { getGastos, saveGastos } from '@/lib/asados-store'
+import { toast } from 'sonner'
 
 interface Deuda {
   de: string
@@ -84,6 +85,7 @@ export function DivisoraGastos({ asadoId, asistentes }: { asadoId: string; asist
     try {
       await saveGastos(asadoId, pagos.filter((p) => p.monto > 0))
       setIsEditing(false)
+      toast.success('Gastos actualizados')
     } finally {
       setIsSaving(false)
     }
