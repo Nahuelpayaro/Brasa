@@ -161,48 +161,44 @@ export async function saveGastos(asadoId: string, gastos: { nombre: string; mont
   }
 }
 
-export async function buscarAsistentes(query: string): Promise<string[]> {
+export async function getNombresAsistentes(): Promise<string[]> {
   const { data, error } = await supabase
     .from('asistentes')
     .select('nombre')
-    .ilike('nombre', `%${query}%`)
-    .limit(50)
+    .order('nombre')
+    .limit(500)
 
   if (error) return []
 
   const vistos = new Set<string>()
-  const resultado: string[] = []
-  for (const row of data ?? []) {
-    const key = row.nombre.toLowerCase()
-    if (!vistos.has(key)) {
+  return (data ?? [])
+    .map((r) => r.nombre)
+    .filter((nombre) => {
+      const key = nombre.toLowerCase()
+      if (vistos.has(key)) return false
       vistos.add(key)
-      resultado.push(row.nombre)
-      if (resultado.length >= 5) break
-    }
-  }
-  return resultado
+      return true
+    })
 }
 
-export async function buscarLugares(query: string): Promise<string[]> {
+export async function getLugaresAsados(): Promise<string[]> {
   const { data, error } = await supabase
     .from('asados')
     .select('lugar')
-    .ilike('lugar', `%${query}%`)
-    .limit(50)
+    .order('lugar')
+    .limit(500)
 
   if (error) return []
 
   const vistos = new Set<string>()
-  const resultado: string[] = []
-  for (const row of data ?? []) {
-    const key = row.lugar.toLowerCase()
-    if (!vistos.has(key)) {
+  return (data ?? [])
+    .map((r) => r.lugar)
+    .filter((lugar) => {
+      const key = lugar.toLowerCase()
+      if (vistos.has(key)) return false
       vistos.add(key)
-      resultado.push(row.lugar)
-      if (resultado.length >= 5) break
-    }
-  }
-  return resultado
+      return true
+    })
 }
 
 export async function getEstadisticas(): Promise<EstadisticasData> {

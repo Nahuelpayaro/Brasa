@@ -1,7 +1,7 @@
 'use client'
 
 import React from "react"
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { X, Plus, Loader2, ImageIcon, Save } from 'lucide-react'
-import { saveAsado, getNextNumero, buscarAsistentes, buscarLugares } from '@/lib/asados-store'
+import { saveAsado, getNextNumero, getNombresAsistentes, getLugaresAsados } from '@/lib/asados-store'
 import { AutocompleteInput } from '@/components/autocomplete-input'
 import type { Asado } from '@/lib/types'
 import { z } from 'zod'
@@ -35,6 +35,8 @@ function normalizarNombre(nombre: string): string {
 export function AsadoForm() {
   const router = useRouter()
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [nombresExistentes, setNombresExistentes] = useState<string[]>([])
+  const [lugaresExistentes, setLugaresExistentes] = useState<string[]>([])
   const [fecha, setFecha] = useState('')
   const [lugar, setLugar] = useState('')
   const [asistentes, setAsistentes] = useState<AsistenteEntry[]>([{ id: crypto.randomUUID(), nombre: '' }])
@@ -57,6 +59,11 @@ export function AsadoForm() {
   const updateAsistente = (id: string, nombre: string) => {
     setAsistentes((prev) => prev.map((a) => (a.id === id ? { ...a, nombre } : a)))
   }
+
+  useEffect(() => {
+    getNombresAsistentes().then(setNombresExistentes).catch(() => {})
+    getLugaresAsados().then(setLugaresExistentes).catch(() => {})
+  }, [])
 
   const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || [])
@@ -176,7 +183,7 @@ export function AsadoForm() {
                 placeholder="Casa de Juan, el club..."
                 value={lugar}
                 onChange={setLugar}
-                onSearch={buscarLugares}
+                opciones={lugaresExistentes}
                 required
               />
               {errores.lugar && <p className="text-xs text-destructive">{errores.lugar}</p>}
@@ -212,7 +219,7 @@ export function AsadoForm() {
                 placeholder="Nombre"
                 value={asistente.nombre}
                 onChange={(v) => updateAsistente(asistente.id, v)}
-                onSearch={buscarAsistentes}
+                opciones={nombresExistentes}
               />
               {asistentes.length > 1 && (
                 <Button

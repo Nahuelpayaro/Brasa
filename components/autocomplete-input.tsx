@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
@@ -8,7 +8,7 @@ interface AutocompleteInputProps {
   id?: string
   value: string
   onChange: (value: string) => void
-  onSearch: (query: string) => Promise<string[]>
+  opciones: string[]
   placeholder?: string
   className?: string
   required?: boolean
@@ -18,41 +18,21 @@ export function AutocompleteInput({
   id,
   value,
   onChange,
-  onSearch,
+  opciones,
   placeholder,
   className,
   required,
 }: AutocompleteInputProps) {
-  const [sugerencias, setSugerencias] = useState<string[]>([])
   const [abierto, setAbierto] = useState(false)
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const onSearchRef = useRef(onSearch)
-  onSearchRef.current = onSearch
 
-  useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-
-    if (value.length < 1) {
-      setSugerencias([])
-      setAbierto(false)
-      return
-    }
-
-    debounceRef.current = setTimeout(async () => {
-      const resultados = await onSearchRef.current(value)
-      setSugerencias(resultados)
-      setAbierto(resultados.length > 0)
-    }, 300)
-
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current)
-    }
-  }, [value])
+  const sugerencias =
+    value.length >= 1
+      ? opciones.filter((o) => o.toLowerCase().includes(value.toLowerCase())).slice(0, 5)
+      : []
 
   const seleccionar = (sugerencia: string) => {
     onChange(sugerencia)
     setAbierto(false)
-    setSugerencias([])
   }
 
   return (
@@ -61,8 +41,8 @@ export function AutocompleteInput({
         id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onFocus={() => setAbierto(true)}
         onBlur={() => setTimeout(() => setAbierto(false), 150)}
-        onFocus={() => { if (sugerencias.length > 0) setAbierto(true) }}
         placeholder={placeholder}
         required={required}
         className={cn('rounded-lg', className)}

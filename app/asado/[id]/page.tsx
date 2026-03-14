@@ -38,7 +38,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { getAsadoById, deleteAsado, updateAsado, buscarAsistentes, buscarLugares } from '@/lib/asados-store'
+import { getAsadoById, deleteAsado, updateAsado, getNombresAsistentes, getLugaresAsados } from '@/lib/asados-store'
 import { AutocompleteInput } from '@/components/autocomplete-input'
 import type { Asado } from '@/lib/types'
 import { DivisoraGastos } from '@/components/divisora-gastos'
@@ -76,6 +76,8 @@ export default function AsadoDetailPage() {
   const [editFotosExistentes, setEditFotosExistentes] = useState<string[]>([])
   const [editFotosNuevas, setEditFotosNuevas] = useState<File[]>([])
   const [editFotosPreviews, setEditFotosPreviews] = useState<string[]>([])
+  const [nombresExistentes, setNombresExistentes] = useState<string[]>([])
+  const [lugaresExistentes, setLugaresExistentes] = useState<string[]>([])
 
   const fotos = asado?.fotos ?? []
 
@@ -95,6 +97,11 @@ export default function AsadoDetailPage() {
     closeLightboxRef.current?.focus()
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [selectedPhotoIndex])
+
+  useEffect(() => {
+    getNombresAsistentes().then(setNombresExistentes).catch(() => {})
+    getLugaresAsados().then(setLugaresExistentes).catch(() => {})
+  }, [])
 
   useEffect(() => {
     const id = params.id as string
@@ -334,7 +341,7 @@ export default function AsadoDetailPage() {
                         id="edit-lugar"
                         value={editLugar}
                         onChange={setEditLugar}
-                        onSearch={buscarLugares}
+                        opciones={lugaresExistentes}
                       />
                     </div>
                   </div>
@@ -371,7 +378,7 @@ export default function AsadoDetailPage() {
                         placeholder="Nombre"
                         value={asistente.nombre}
                         onChange={(v) => updateAsistenteNombre(asistente.id, v)}
-                        onSearch={buscarAsistentes}
+                        opciones={nombresExistentes}
                       />
                       {editAsistentes.length > 1 && (
                         <Button
