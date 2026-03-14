@@ -13,8 +13,7 @@ export function AsadosList() {
   useEffect(() => {
     getAsados()
       .then((loadedAsados) => {
-        const sorted = loadedAsados.sort((a, b) => b.numero - a.numero)
-        setAsados(sorted)
+        setAsados(loadedAsados)
         setIsLoading(false)
       })
       .catch(() => setIsLoading(false))

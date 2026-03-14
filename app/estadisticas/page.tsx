@@ -15,17 +15,10 @@ import {
   Plus,
 } from 'lucide-react'
 import { getEstadisticas } from '@/lib/asados-store'
-
-interface Stats {
-  totalAsados: number
-  gastoTotal: number
-  gastoPromedio: number
-  promedioAsistentes: number
-  rankingAsistentes: { nombre: string; cantidad: number }[]
-}
+import type { EstadisticasData } from '@/lib/types'
 
 export default function EstadisticasPage() {
-  const [stats, setStats] = useState<Stats | null>(null)
+  const [stats, setStats] = useState<EstadisticasData | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {

@@ -1,4 +1,4 @@
-import type { Asado } from './types'
+import type { Asado, EstadisticasData } from './types'
 import { supabase } from './supabase'
 
 // Maps a Supabase row (with embedded asistentes and gastos) to the Asado interface
@@ -9,9 +9,9 @@ function mapToAsado(row: {
   lugar: string
   notas: string | null
   fotos: string[] | string | null
+  monto_total: number
   created_at: string
   asistentes: { nombre: string }[]
-  gastos: { monto_total: number }[]
 }): Asado {
   let fotos: string[] = []
   if (Array.isArray(row.fotos)) {
@@ -34,14 +34,14 @@ function mapToAsado(row: {
     fotos,
     createdAt: row.created_at,
     asistentes: Array.isArray(row.asistentes) ? row.asistentes.map((a) => a.nombre) : [],
-    montoTotal: row.gastos?.reduce((sum: number, g: { monto_total: number }) => sum + (g.monto_total ?? 0), 0) ?? 0,
+    montoTotal: row.monto_total ?? 0,
   }
 }
 
 export async function getAsados(): Promise<Asado[]> {
   const { data, error } = await supabase
     .from('asados')
-    .select('*, asistentes(nombre), gastos(monto_total)')
+    .select('*, asistentes(nombre)')
     .order('numero', { ascending: false })
 
   if (error) throw error
@@ -51,7 +51,7 @@ export async function getAsados(): Promise<Asado[]> {
 export async function getAsadoById(id: string): Promise<Asado | undefined> {
   const { data, error } = await supabase
     .from('asados')
-    .select('*, asistentes(nombre), gastos(monto_total)')
+    .select('*, asistentes(nombre)')
     .eq('id', id)
     .single()
 
@@ -85,6 +85,7 @@ export async function saveAsado(asado: Asado): Promise<void> {
     lugar: asado.lugar,
     notas: asado.notas ?? null,
     fotos: asado.fotos,
+    monto_total: asado.montoTotal,
     created_at: asado.createdAt,
   })
   if (asadoError) throw asadoError
@@ -95,13 +96,6 @@ export async function saveAsado(asado: Asado): Promise<void> {
     )
     if (asistentesError) throw asistentesError
   }
-
-  const { error: gastosError } = await supabase.from('gastos').insert({
-    asado_id: asado.id,
-    nombre: 'total',
-    monto_total: asado.montoTotal,
-  })
-  if (gastosError) throw gastosError
 }
 
 export async function updateAsado(updatedAsado: Asado): Promise<void> {
@@ -113,6 +107,7 @@ export async function updateAsado(updatedAsado: Asado): Promise<void> {
       lugar: updatedAsado.lugar,
       notas: updatedAsado.notas ?? null,
       fotos: updatedAsado.fotos,
+      monto_total: updatedAsado.montoTotal,
     })
     .eq('id', updatedAsado.id)
   if (asadoError) throw asadoError
@@ -130,19 +125,16 @@ export async function updateAsado(updatedAsado: Asado): Promise<void> {
     )
     if (asistentesError) throw asistentesError
   }
-
-  const { error: gastosError } = await supabase
-    .from('gastos')
-    .update({ nombre: 'total', monto_total: updatedAsado.montoTotal })
-    .eq('asado_id', updatedAsado.id)
-  if (gastosError) throw gastosError
 }
 
 export async function deleteAsado(id: string): Promise<void> {
-  // asistentes and gastos should cascade-delete if FK is set,
-  // otherwise delete them explicitly first
-  await supabase.from('asistentes').delete().eq('asado_id', id)
-  await supabase.from('gastos').delete().eq('asado_id', id)
+  // asistentes and gastos have CASCADE DELETE configured on the FK.
+  // If for any reason they need to be deleted explicitly, errors are now propagated.
+  const { error: asistentesError } = await supabase.from('asistentes').delete().eq('asado_id', id)
+  if (asistentesError) throw asistentesError
+
+  const { error: gastosError } = await supabase.from('gastos').delete().eq('asado_id', id)
+  if (gastosError) throw gastosError
 
   const { error } = await supabase.from('asados').delete().eq('id', id)
   if (error) throw error
@@ -169,7 +161,7 @@ export async function saveGastos(asadoId: string, gastos: { nombre: string; mont
   }
 }
 
-export async function getEstadisticas() {
+export async function getEstadisticas(): Promise<EstadisticasData> {
   const asados = await getAsados()
 
   if (asados.length === 0) {
@@ -178,7 +170,7 @@ export async function getEstadisticas() {
       gastoTotal: 0,
       gastoPromedio: 0,
       promedioAsistentes: 0,
-      rankingAsistentes: [] as { nombre: string; cantidad: number }[],
+      rankingAsistentes: [],
     }
   }
 

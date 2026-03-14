@@ -18,3 +18,11 @@ export interface AsadoFormData {
   notas?: string
   fotos: File[]
 }
+
+export interface EstadisticasData {
+  totalAsados: number
+  gastoTotal: number
+  gastoPromedio: number
+  promedioAsistentes: number
+  rankingAsistentes: { nombre: string; cantidad: number }[]
+}

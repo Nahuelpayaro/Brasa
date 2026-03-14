@@ -11,38 +11,56 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { X, Plus, Loader2, ImageIcon, Save } from 'lucide-react'
 import { saveAsado, getNextNumero } from '@/lib/asados-store'
 import type { Asado } from '@/lib/types'
+import { z } from 'zod'
+
+const asadoSchema = z.object({
+  fecha: z.string().min(1, 'La fecha es requerida'),
+  lugar: z.string().min(2, 'El lugar debe tener al menos 2 caracteres').max(100),
+  montoTotal: z.number({ invalid_type_error: 'El monto debe ser un número' }).min(0, 'El monto no puede ser negativo'),
+  asistentes: z.array(z.string()).min(1, 'Debe haber al menos un asistente'),
+})
+
+interface AsistenteEntry {
+  id: string
+  nombre: string
+}
+
+function normalizarNombre(nombre: string): string {
+  const s = nombre.trim()
+  if (!s) return ''
+  return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase()
+}
 
 export function AsadoForm() {
   const router = useRouter()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [fecha, setFecha] = useState('')
   const [lugar, setLugar] = useState('')
-  const [asistentes, setAsistentes] = useState<string[]>([''])
+  const [asistentes, setAsistentes] = useState<AsistenteEntry[]>([{ id: crypto.randomUUID(), nombre: '' }])
   const [montoTotal, setMontoTotal] = useState('')
   const [notas, setNotas] = useState('')
   const [fotos, setFotos] = useState<File[]>([])
   const [fotoPreviews, setFotoPreviews] = useState<string[]>([])
+  const [errores, setErrores] = useState<Record<string, string>>({})
 
   const addAsistente = () => {
-    setAsistentes([...asistentes, ''])
+    setAsistentes((prev) => [...prev, { id: crypto.randomUUID(), nombre: '' }])
   }
 
-  const removeAsistente = (index: number) => {
+  const removeAsistente = (id: string) => {
     if (asistentes.length > 1) {
-      setAsistentes(asistentes.filter((_, i) => i !== index))
+      setAsistentes((prev) => prev.filter((a) => a.id !== id))
     }
   }
 
-  const updateAsistente = (index: number, value: string) => {
-    const updated = [...asistentes]
-    updated[index] = value
-    setAsistentes(updated)
+  const updateAsistente = (id: string, nombre: string) => {
+    setAsistentes((prev) => prev.map((a) => (a.id === id ? { ...a, nombre } : a)))
   }
 
   const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || [])
     setFotos((prev) => [...prev, ...files])
-    
+
     files.forEach((file) => {
       const reader = new FileReader()
       reader.onloadend = () => {
@@ -53,12 +71,34 @@ export function AsadoForm() {
   }, [])
 
   const removePhoto = (index: number) => {
-    setFotos(fotos.filter((_, i) => i !== index))
-    setFotoPreviews(fotoPreviews.filter((_, i) => i !== index))
+    setFotos((prev) => prev.filter((_, i) => i !== index))
+    setFotoPreviews((prev) => prev.filter((_, i) => i !== index))
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setErrores({})
+
+    const asistentesLimpios = asistentes
+      .map((a) => normalizarNombre(a.nombre))
+      .filter((nombre) => nombre.length > 0)
+
+    const validacion = asadoSchema.safeParse({
+      fecha,
+      lugar,
+      montoTotal: Number.parseFloat(montoTotal),
+      asistentes: asistentesLimpios,
+    })
+
+    if (!validacion.success) {
+      const nuevosErrores: Record<string, string> = {}
+      validacion.error.errors.forEach((e) => {
+        if (e.path[0]) nuevosErrores[String(e.path[0])] = e.message
+      })
+      setErrores(nuevosErrores)
+      return
+    }
+
     setIsSubmitting(true)
 
     try {
@@ -83,17 +123,13 @@ export function AsadoForm() {
         uploadedUrls = data.urls || []
       }
 
-      const asistentesLimpios = asistentes
-        .map((a) => a.trim())
-        .filter((a) => a.length > 0)
-
       const nuevoAsado: Asado = {
         id: crypto.randomUUID(),
         numero: await getNextNumero(),
         fecha,
         lugar,
         asistentes: asistentesLimpios,
-        montoTotal: Number.parseFloat(montoTotal) || 0,
+        montoTotal: validacion.data.montoTotal,
         notas: notas || undefined,
         fotos: uploadedUrls,
         createdAt: new Date().toISOString(),
@@ -129,6 +165,7 @@ export function AsadoForm() {
                 required
                 className="rounded-lg"
               />
+              {errores.fecha && <p className="text-xs text-destructive">{errores.fecha}</p>}
             </div>
             <div className="space-y-2">
               <Label htmlFor="lugar" className="text-sm">Lugar</Label>
@@ -140,11 +177,12 @@ export function AsadoForm() {
                 required
                 className="rounded-lg"
               />
+              {errores.lugar && <p className="text-xs text-destructive">{errores.lugar}</p>}
             </div>
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="monto" className="text-sm">Gasto Total ($)</Label>
+            <Label htmlFor="monto" className="text-sm">Gasto del Asado ($)</Label>
             <Input
               id="monto"
               type="number"
@@ -156,6 +194,7 @@ export function AsadoForm() {
               required
               className="rounded-lg"
             />
+            {errores.montoTotal && <p className="text-xs text-destructive">{errores.montoTotal}</p>}
           </div>
         </CardContent>
       </Card>
@@ -165,12 +204,12 @@ export function AsadoForm() {
           <CardTitle className="text-base">Asistentes</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          {asistentes.map((asistente, index) => (
-            <div key={index} className="flex gap-2">
+          {asistentes.map((asistente) => (
+            <div key={asistente.id} className="flex gap-2">
               <Input
-                placeholder={`Nombre ${index + 1}`}
-                value={asistente}
-                onChange={(e) => updateAsistente(index, e.target.value)}
+                placeholder={`Nombre`}
+                value={asistente.nombre}
+                onChange={(e) => updateAsistente(asistente.id, e.target.value)}
                 className="rounded-lg"
               />
               {asistentes.length > 1 && (
@@ -178,7 +217,7 @@ export function AsadoForm() {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  onClick={() => removeAsistente(index)}
+                  onClick={() => removeAsistente(asistente.id)}
                   className="shrink-0 text-muted-foreground hover:text-destructive"
                 >
                   <X className="h-4 w-4" />
@@ -186,6 +225,7 @@ export function AsadoForm() {
               )}
             </div>
           ))}
+          {errores.asistentes && <p className="text-xs text-destructive">{errores.asistentes}</p>}
           <Button
             type="button"
             variant="outline"
@@ -206,7 +246,7 @@ export function AsadoForm() {
         <CardContent>
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
             {fotoPreviews.map((preview, index) => (
-              <div key={index} className="relative aspect-square">
+              <div key={preview} className="relative aspect-square">
                 <img
                   src={preview || "/placeholder.svg"}
                   alt={`Preview ${index + 1}`}

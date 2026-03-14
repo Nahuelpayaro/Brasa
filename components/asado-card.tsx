@@ -4,18 +4,14 @@ import Link from 'next/link'
 import { Card, CardContent } from '@/components/ui/card'
 import { CalendarDays, MapPin, Users, DollarSign } from 'lucide-react'
 import type { Asado } from '@/lib/types'
+import { formatearFecha } from '@/lib/utils'
 
 interface AsadoCardProps {
   asado: Asado
 }
 
 export function AsadoCard({ asado }: AsadoCardProps) {
-  // Parse date parts directly to avoid timezone issues
-  const [year, month, day] = asado.fecha.split('-').map(Number)
-  const fechaFormateada = new Date(year, month - 1, day).toLocaleDateString('es-AR', {
-    day: 'numeric',
-    month: 'short',
-  })
+  const fechaFormateada = formatearFecha(asado.fecha, { day: 'numeric', month: 'short' })
 
   return (
     <Link href={`/asado/${asado.id}`}>
