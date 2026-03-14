@@ -11,7 +11,7 @@ export default function HomePage() {
             Asados
           </h1>
           <p className="text-muted-foreground mt-1 text-sm sm:text-base">
-            Todos los asados que hicimos este ano
+            Todos los asados que hicimos este año
           </p>
         </div>
         <AsadosList />

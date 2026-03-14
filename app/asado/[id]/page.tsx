@@ -268,7 +268,7 @@ export default function AsadoDetailPage() {
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel className="rounded-lg">Cancelar</AlertDialogCancel>
-                  <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90 rounded-lg">
+                  <AlertDialogAction onClick={handleDelete} className="bg-[#DC2626] text-white hover:bg-[#B91C1C] rounded-lg">
                     Eliminar
                   </AlertDialogAction>
                 </AlertDialogFooter>
@@ -290,7 +290,7 @@ export default function AsadoDetailPage() {
 
           {/* MODO EDICIÓN */}
           {isEditing && (
-            <div className="space-y-5">
+            <div className="space-y-5 pb-24">
 
               {/* Datos principales */}
               <Card className="border-border/50">
@@ -466,34 +466,6 @@ export default function AsadoDetailPage() {
                 </CardContent>
               </Card>
 
-              {/* Botones de acción */}
-              <div className="flex gap-3">
-                <Button
-                  variant="outline"
-                  className="flex-1 rounded-xl"
-                  onClick={cancelEdit}
-                  disabled={isSaving}
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  className="flex-1 rounded-xl gap-2"
-                  onClick={handleSave}
-                  disabled={isSaving}
-                >
-                  {isSaving ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Guardando...
-                    </>
-                  ) : (
-                    <>
-                      <Save className="h-4 w-4" />
-                      Guardar cambios
-                    </>
-                  )}
-                </Button>
-              </div>
             </div>
           )}
 
@@ -592,6 +564,38 @@ export default function AsadoDetailPage() {
           )}
         </div>
       </main>
+
+      {isEditing && (
+        <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-background/95 backdrop-blur-sm">
+          <div className="max-w-2xl mx-auto px-4 sm:px-6 py-3 flex gap-3">
+            <Button
+              variant="outline"
+              className="flex-1 rounded-xl"
+              onClick={cancelEdit}
+              disabled={isSaving}
+            >
+              Cancelar
+            </Button>
+            <Button
+              className="flex-1 rounded-xl gap-2"
+              onClick={handleSave}
+              disabled={isSaving}
+            >
+              {isSaving ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Guardando...
+                </>
+              ) : (
+                <>
+                  <Save className="h-4 w-4" />
+                  Guardar cambios
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {selectedPhoto && (
         <div

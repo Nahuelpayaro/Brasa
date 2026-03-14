@@ -116,7 +116,8 @@ export function AsadoForm() {
         })
 
         if (!response.ok) {
-          throw new Error('Failed to upload photos')
+          const errorData = await response.json().catch(() => ({}))
+          throw new Error(errorData.error || 'Error al subir las fotos')
         }
 
         const data = await response.json()
@@ -148,7 +149,7 @@ export function AsadoForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
+    <form onSubmit={handleSubmit} className="space-y-5 pb-24">
       <Card className="border-border/50">
         <CardHeader className="pb-4">
           <CardTitle className="text-base">Datos del Asado</CardTitle>
@@ -293,24 +294,36 @@ export function AsadoForm() {
         </CardContent>
       </Card>
 
-      <Button
-        type="submit"
-        size="lg"
-        className="w-full rounded-xl shadow-sm"
-        disabled={isSubmitting}
-      >
-        {isSubmitting ? (
-          <>
-            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-            Guardando...
-          </>
-        ) : (
-          <>
-            <Save className="h-4 w-4 mr-2" />
-            Guardar Asado
-          </>
-        )}
-      </Button>
+      <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-background/95 backdrop-blur-sm">
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-3 flex gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            className="flex-1 rounded-xl"
+            onClick={() => router.back()}
+            disabled={isSubmitting}
+          >
+            Cancelar
+          </Button>
+          <Button
+            type="submit"
+            className="flex-1 rounded-xl gap-2"
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Guardando...
+              </>
+            ) : (
+              <>
+                <Save className="h-4 w-4" />
+                Guardar Asado
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
     </form>
   )
 }
