@@ -211,7 +211,7 @@ export default function AsadoDetailPage() {
     return (
       <div className="min-h-screen bg-background">
         <Header />
-        <main className="px-4 sm:px-6 lg:px-8 py-8 max-w-3xl mx-auto">
+        <main className="px-4 sm:px-6 lg:px-8 py-6 md:py-8 max-w-3xl mx-auto">
           <div className="h-96 rounded-xl bg-card border border-border/50 animate-pulse" />
         </main>
       </div>
@@ -222,7 +222,7 @@ export default function AsadoDetailPage() {
     return (
       <div className="min-h-screen bg-background">
         <Header />
-        <main className="px-4 sm:px-6 lg:px-8 py-8 max-w-3xl mx-auto text-center">
+        <main className="px-4 sm:px-6 lg:px-8 py-6 md:py-8 max-w-3xl mx-auto text-center">
           <h1 className="text-xl font-semibold mb-4">Asado no encontrado</h1>
           <Link href="/">
             <Button className="rounded-lg">Volver al inicio</Button>
@@ -242,12 +242,12 @@ export default function AsadoDetailPage() {
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <main className="px-4 sm:px-6 lg:px-8 py-8 max-w-3xl mx-auto">
+      <main className="px-4 sm:px-6 lg:px-8 py-6 md:py-8 max-w-3xl mx-auto">
 
         {/* Barra de navegación y acciones */}
         <div className="flex items-center justify-between mb-6">
           <Link href="/">
-            <Button variant="ghost" size="sm" className="gap-2 rounded-lg -ml-2">
+            <Button variant="ghost" size="sm" className="gap-2 rounded-lg -ml-2 min-h-[44px]">
               <ArrowLeft className="h-4 w-4" />
               Volver
             </Button>
@@ -258,7 +258,7 @@ export default function AsadoDetailPage() {
                 variant="ghost"
                 size="sm"
                 onClick={enterEditMode}
-                className="gap-1.5 text-muted-foreground hover:text-foreground rounded-lg"
+                className="gap-1.5 text-muted-foreground hover:text-foreground rounded-lg min-h-[44px] px-3"
               >
                 <Pencil className="h-4 w-4" />
                 Editar
@@ -266,7 +266,7 @@ export default function AsadoDetailPage() {
             )}
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground hover:text-destructive rounded-lg">
+                <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground hover:text-destructive rounded-lg min-h-[44px] px-3">
                   <Trash2 className="h-4 w-4" />
                   Eliminar
                 </Button>
@@ -279,8 +279,8 @@ export default function AsadoDetailPage() {
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                  <AlertDialogCancel className="rounded-lg">Cancelar</AlertDialogCancel>
-                  <AlertDialogAction onClick={handleDelete} className="bg-[#DC2626] text-white hover:bg-[#B91C1C] rounded-lg">
+                  <AlertDialogCancel className="rounded-lg h-11">Cancelar</AlertDialogCancel>
+                  <AlertDialogAction onClick={handleDelete} className="bg-[#DC2626] text-white hover:bg-[#B91C1C] rounded-lg h-11">
                     Eliminar
                   </AlertDialogAction>
                 </AlertDialogFooter>
@@ -378,7 +378,7 @@ export default function AsadoDetailPage() {
                           variant="ghost"
                           size="icon"
                           onClick={() => removeAsistente(asistente.id)}
-                          className="shrink-0 text-muted-foreground hover:text-destructive"
+                          className="shrink-0 h-11 w-11 text-muted-foreground hover:text-destructive"
                         >
                           <X className="h-4 w-4" />
                         </Button>
@@ -390,7 +390,7 @@ export default function AsadoDetailPage() {
                     variant="outline"
                     size="sm"
                     onClick={addAsistente}
-                    className="w-full rounded-lg bg-transparent border-dashed"
+                    className="w-full rounded-lg bg-transparent border-dashed h-11"
                   >
                     <Plus className="h-4 w-4 mr-2" />
                     Agregar asistente
@@ -582,14 +582,14 @@ export default function AsadoDetailPage() {
           <div className="max-w-2xl mx-auto px-4 sm:px-6 py-3 flex gap-3">
             <Button
               variant="outline"
-              className="flex-1 rounded-xl"
+              className="flex-1 rounded-xl h-11"
               onClick={cancelEdit}
               disabled={isSaving}
             >
               Cancelar
             </Button>
             <Button
-              className="flex-1 rounded-xl gap-2"
+              className="flex-1 rounded-xl gap-2 h-11"
               onClick={handleSave}
               disabled={isSaving}
             >
@@ -625,7 +625,7 @@ export default function AsadoDetailPage() {
           <button
             ref={closeLightboxRef}
             type="button"
-            className="absolute top-4 right-4 rounded-full bg-card border border-border p-2 shadow-lg hover:bg-accent transition-colors"
+            className="absolute top-4 right-4 rounded-full bg-card border border-border p-3 shadow-lg hover:bg-accent transition-colors"
             onClick={closeLightbox}
           >
             <span className="sr-only">Cerrar</span>
@@ -641,7 +641,7 @@ export default function AsadoDetailPage() {
           {fotos.length > 1 && (
             <button
               type="button"
-              className="absolute left-4 rounded-full bg-card border border-border p-2 shadow-lg hover:bg-accent transition-colors"
+              className="absolute left-4 rounded-full bg-card border border-border p-3 shadow-lg hover:bg-accent transition-colors"
               onClick={(e) => { e.stopPropagation(); prevPhoto() }}
             >
               <span className="sr-only">Anterior</span>
@@ -660,7 +660,7 @@ export default function AsadoDetailPage() {
           {fotos.length > 1 && (
             <button
               type="button"
-              className="absolute right-4 rounded-full bg-card border border-border p-2 shadow-lg hover:bg-accent transition-colors"
+              className="absolute right-4 rounded-full bg-card border border-border p-3 shadow-lg hover:bg-accent transition-colors"
               onClick={(e) => { e.stopPropagation(); nextPhoto() }}
             >
               <span className="sr-only">Siguiente</span>

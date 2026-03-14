@@ -123,7 +123,7 @@ export function DivisoraGastos({ asadoId, asistentes }: { asadoId: string; asist
               variant="ghost"
               size="sm"
               onClick={() => setIsEditing(true)}
-              className="h-8 gap-1.5 text-muted-foreground hover:text-foreground rounded-lg"
+              className="h-11 gap-1.5 text-muted-foreground hover:text-foreground rounded-lg px-3"
             >
               <Pencil className="h-3.5 w-3.5" />
               Editar
@@ -204,8 +204,7 @@ export function DivisoraGastos({ asadoId, asistentes }: { asadoId: string; asist
           <Button
             onClick={handleSave}
             disabled={isSaving || total === 0}
-            size="sm"
-            className="w-full rounded-lg gap-2"
+            className="w-full rounded-lg gap-2 h-11"
           >
             {isSaving ? (
               <>

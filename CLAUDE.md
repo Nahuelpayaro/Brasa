@@ -59,6 +59,7 @@ Los queries usan joins: `.select('*, asistentes(nombre), gastos(id, nombre, mont
 - `cn()` de `lib/utils.ts` para merge de clases Tailwind
 - `next.config.mjs` tiene `images.unoptimized: true`; no usar `<Image>` de Next.js con optimización
 - Normalizar nombres de asistentes al guardar: trim + primera letra mayúscula
+- Mobile-first: diseñar siempre para 390px primero, luego escalar con md: y lg:. Touch targets mínimo 44px.
 
 ## Limitaciones conocidas
 - `getEstadisticas()` trae todos los asados para calcular stats (no escala a miles de registros, aceptable para el uso actual)

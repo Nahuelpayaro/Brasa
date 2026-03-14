@@ -34,7 +34,7 @@ export default function EstadisticasPage() {
     return (
       <div className="min-h-screen bg-background">
         <Header />
-        <main className="px-4 sm:px-6 lg:px-8 py-8 max-w-4xl mx-auto">
+        <main className="px-4 sm:px-6 lg:px-8 py-6 md:py-8 max-w-4xl mx-auto">
           <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
             {[1, 2, 3, 4].map((i) => (
               <div key={i} className="h-28 rounded-xl bg-card border border-border/50 animate-pulse" />
@@ -49,8 +49,8 @@ export default function EstadisticasPage() {
     return (
       <div className="min-h-screen bg-background">
         <Header />
-        <main className="px-4 sm:px-6 lg:px-8 py-8 max-w-4xl mx-auto">
-          <div className="mb-8">
+        <main className="px-4 sm:px-6 lg:px-8 py-6 md:py-8 max-w-4xl mx-auto">
+          <div className="mb-6 md:mb-8">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-balance">Resumen</h1>
             <p className="text-muted-foreground mt-1 text-sm sm:text-base">
               Estadisticas de todos los asados
@@ -81,8 +81,8 @@ export default function EstadisticasPage() {
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <main className="px-4 sm:px-6 lg:px-8 py-8 max-w-4xl mx-auto">
-        <div className="mb-8">
+      <main className="px-4 sm:px-6 lg:px-8 py-6 md:py-8 max-w-4xl mx-auto">
+        <div className="mb-6 md:mb-8">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-balance">Resumen</h1>
           <p className="text-muted-foreground mt-1 text-sm sm:text-base">
             Estadisticas de todos los asados

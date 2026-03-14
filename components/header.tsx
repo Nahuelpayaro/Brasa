@@ -18,14 +18,14 @@ export function Header() {
           </div>
           <span className="font-bold text-lg tracking-tight">Asados</span>
         </Link>
-        
+
         <nav className="flex items-center gap-1">
           <Link href="/">
             <Button
               variant="ghost"
               size="sm"
               className={cn(
-                'gap-2 rounded-lg',
+                'gap-2 rounded-lg min-h-[44px] px-3',
                 pathname === '/' && 'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary'
               )}
             >
@@ -38,7 +38,7 @@ export function Header() {
               variant="ghost"
               size="sm"
               className={cn(
-                'gap-2 rounded-lg',
+                'gap-2 rounded-lg min-h-[44px] px-3',
                 pathname === '/estadisticas' && 'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary'
               )}
             >
@@ -47,7 +47,7 @@ export function Header() {
             </Button>
           </Link>
           <Link href="/nuevo" className="ml-2">
-            <Button size="sm" className="gap-2 rounded-lg shadow-sm">
+            <Button size="sm" className="gap-2 rounded-lg shadow-sm min-h-[44px] px-3">
               <Plus className="h-4 w-4" />
               <span className="hidden sm:inline">Nuevo</span>
             </Button>

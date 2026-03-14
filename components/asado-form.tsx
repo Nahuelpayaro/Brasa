@@ -219,7 +219,7 @@ export function AsadoForm() {
                   variant="ghost"
                   size="icon"
                   onClick={() => removeAsistente(asistente.id)}
-                  className="shrink-0 text-muted-foreground hover:text-destructive"
+                  className="shrink-0 h-11 w-11 text-muted-foreground hover:text-destructive"
                 >
                   <X className="h-4 w-4" />
                 </Button>
@@ -232,7 +232,7 @@ export function AsadoForm() {
             variant="outline"
             size="sm"
             onClick={addAsistente}
-            className="w-full rounded-lg bg-transparent border-dashed"
+            className="w-full rounded-lg bg-transparent border-dashed h-11"
           >
             <Plus className="h-4 w-4 mr-2" />
             Agregar asistente
@@ -299,7 +299,7 @@ export function AsadoForm() {
           <Button
             type="button"
             variant="outline"
-            className="flex-1 rounded-xl"
+            className="flex-1 rounded-xl h-11"
             onClick={() => router.back()}
             disabled={isSubmitting}
           >
@@ -307,7 +307,7 @@ export function AsadoForm() {
           </Button>
           <Button
             type="submit"
-            className="flex-1 rounded-xl gap-2"
+            className="flex-1 rounded-xl gap-2 h-11"
             disabled={isSubmitting}
           >
             {isSubmitting ? (
