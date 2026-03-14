@@ -61,6 +61,11 @@ Los queries usan joins: `.select('*, asistentes(nombre), gastos(id, nombre, mont
 - Normalizar nombres de asistentes al guardar: trim + primera letra mayúscula
 - Mobile-first: diseñar siempre para 390px primero, luego escalar con md: y lg:. Touch targets mínimo 44px.
 
+## Flujo de trabajo
+- **Branches:** nunca trabajar directamente en main. Cada feature o fix va en una rama `feature/nombre` o `fix/nombre`. Hacer merge a main solo cuando está probado en preview.
+- **Deploy:** el flujo es local → push a feature branch → URL preview de Vercel → merge a main → producción. Nunca pushear directo a main durante desarrollo.
+- **Comunicación:** antes de cada acción importante (crear rama, hacer commit, pushear, mergear) avisar brevemente qué va a hacer y por qué. Ejemplo: "Voy a crear la rama `feature/autocomplete` y pushear para generar una URL de preview en Vercel."
+
 ## Limitaciones conocidas
 - `getEstadisticas()` trae todos los asados para calcular stats (no escala a miles de registros, aceptable para el uso actual)
 - `getNextNumero()` puede tener race condition con concurrencia simultánea (mitigado con UNIQUE constraint en `numero`)
