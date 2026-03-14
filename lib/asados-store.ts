@@ -8,18 +8,30 @@ function mapToAsado(row: {
   fecha: string
   lugar: string
   notas: string | null
-  fotos: string[]
+  fotos: string[] | string | null
   created_at: string
   asistentes: { nombre: string }[]
   gastos: { monto_total: number }[]
 }): Asado {
+  let fotos: string[] = []
+  if (Array.isArray(row.fotos)) {
+    fotos = row.fotos
+  } else if (typeof row.fotos === 'string' && row.fotos) {
+    try {
+      const parsed = JSON.parse(row.fotos)
+      fotos = Array.isArray(parsed) ? parsed : []
+    } catch {
+      fotos = []
+    }
+  }
+
   return {
     id: row.id,
     numero: row.numero,
     fecha: row.fecha,
     lugar: row.lugar,
     notas: row.notas ?? undefined,
-    fotos: Array.isArray(row.fotos) ? row.fotos : [],
+    fotos,
     createdAt: row.created_at,
     asistentes: Array.isArray(row.asistentes) ? row.asistentes.map((a) => a.nombre) : [],
     montoTotal: row.gastos?.reduce((sum: number, g: { monto_total: number }) => sum + (g.monto_total ?? 0), 0) ?? 0,
