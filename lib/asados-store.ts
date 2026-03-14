@@ -161,6 +161,50 @@ export async function saveGastos(asadoId: string, gastos: { nombre: string; mont
   }
 }
 
+export async function buscarAsistentes(query: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('asistentes')
+    .select('nombre')
+    .ilike('nombre', `%${query}%`)
+    .limit(50)
+
+  if (error) return []
+
+  const vistos = new Set<string>()
+  const resultado: string[] = []
+  for (const row of data ?? []) {
+    const key = row.nombre.toLowerCase()
+    if (!vistos.has(key)) {
+      vistos.add(key)
+      resultado.push(row.nombre)
+      if (resultado.length >= 5) break
+    }
+  }
+  return resultado
+}
+
+export async function buscarLugares(query: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('asados')
+    .select('lugar')
+    .ilike('lugar', `%${query}%`)
+    .limit(50)
+
+  if (error) return []
+
+  const vistos = new Set<string>()
+  const resultado: string[] = []
+  for (const row of data ?? []) {
+    const key = row.lugar.toLowerCase()
+    if (!vistos.has(key)) {
+      vistos.add(key)
+      resultado.push(row.lugar)
+      if (resultado.length >= 5) break
+    }
+  }
+  return resultado
+}
+
 export async function getEstadisticas(): Promise<EstadisticasData> {
   const asados = await getAsados()
 

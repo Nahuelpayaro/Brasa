@@ -38,7 +38,8 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { getAsadoById, deleteAsado, updateAsado } from '@/lib/asados-store'
+import { getAsadoById, deleteAsado, updateAsado, buscarAsistentes, buscarLugares } from '@/lib/asados-store'
+import { AutocompleteInput } from '@/components/autocomplete-input'
 import type { Asado } from '@/lib/types'
 import { DivisoraGastos } from '@/components/divisora-gastos'
 import { formatearFecha } from '@/lib/utils'
@@ -329,11 +330,11 @@ export default function AsadoDetailPage() {
                         <MapPin className="h-3.5 w-3.5 inline mr-1.5 text-primary" />
                         Lugar
                       </Label>
-                      <Input
+                      <AutocompleteInput
                         id="edit-lugar"
                         value={editLugar}
-                        onChange={(e) => setEditLugar(e.target.value)}
-                        className="rounded-lg"
+                        onChange={setEditLugar}
+                        onSearch={buscarLugares}
                       />
                     </div>
                   </div>
@@ -366,11 +367,11 @@ export default function AsadoDetailPage() {
                 <CardContent className="space-y-3">
                   {editAsistentes.map((asistente) => (
                     <div key={asistente.id} className="flex gap-2">
-                      <Input
+                      <AutocompleteInput
                         placeholder="Nombre"
                         value={asistente.nombre}
-                        onChange={(e) => updateAsistenteNombre(asistente.id, e.target.value)}
-                        className="rounded-lg"
+                        onChange={(v) => updateAsistenteNombre(asistente.id, v)}
+                        onSearch={buscarAsistentes}
                       />
                       {editAsistentes.length > 1 && (
                         <Button

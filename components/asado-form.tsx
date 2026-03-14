@@ -9,7 +9,8 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { X, Plus, Loader2, ImageIcon, Save } from 'lucide-react'
-import { saveAsado, getNextNumero } from '@/lib/asados-store'
+import { saveAsado, getNextNumero, buscarAsistentes, buscarLugares } from '@/lib/asados-store'
+import { AutocompleteInput } from '@/components/autocomplete-input'
 import type { Asado } from '@/lib/types'
 import { z } from 'zod'
 
@@ -170,13 +171,13 @@ export function AsadoForm() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="lugar" className="text-sm">Lugar</Label>
-              <Input
+              <AutocompleteInput
                 id="lugar"
                 placeholder="Casa de Juan, el club..."
                 value={lugar}
-                onChange={(e) => setLugar(e.target.value)}
+                onChange={setLugar}
+                onSearch={buscarLugares}
                 required
-                className="rounded-lg"
               />
               {errores.lugar && <p className="text-xs text-destructive">{errores.lugar}</p>}
             </div>
@@ -207,11 +208,11 @@ export function AsadoForm() {
         <CardContent className="space-y-3">
           {asistentes.map((asistente) => (
             <div key={asistente.id} className="flex gap-2">
-              <Input
-                placeholder={`Nombre`}
+              <AutocompleteInput
+                placeholder="Nombre"
                 value={asistente.nombre}
-                onChange={(e) => updateAsistente(asistente.id, e.target.value)}
-                className="rounded-lg"
+                onChange={(v) => updateAsistente(asistente.id, v)}
+                onSearch={buscarAsistentes}
               />
               {asistentes.length > 1 && (
                 <Button
