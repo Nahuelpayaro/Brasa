@@ -24,6 +24,8 @@ import {
 import {
   ArrowLeft,
   CalendarDays,
+  ChevronLeft,
+  ChevronRight,
   DollarSign,
   ImageIcon,
   Loader2,
@@ -58,8 +60,9 @@ export default function AsadoDetailPage() {
   const router = useRouter()
   const [asado, setAsado] = useState<Asado | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null)
+  const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number | null>(null)
   const closeLightboxRef = useRef<HTMLButtonElement>(null)
+  const touchStartX = useRef<number>(0)
 
   // Edit mode state
   const [isEditing, setIsEditing] = useState(false)
@@ -73,15 +76,24 @@ export default function AsadoDetailPage() {
   const [editFotosNuevas, setEditFotosNuevas] = useState<File[]>([])
   const [editFotosPreviews, setEditFotosPreviews] = useState<string[]>([])
 
+  const fotos = asado?.fotos ?? []
+
+  const openLightbox = (index: number) => setSelectedPhotoIndex(index)
+  const closeLightbox = () => setSelectedPhotoIndex(null)
+  const prevPhoto = () => setSelectedPhotoIndex(i => i !== null ? (i - 1 + fotos.length) % fotos.length : null)
+  const nextPhoto = () => setSelectedPhotoIndex(i => i !== null ? (i + 1) % fotos.length : null)
+
   useEffect(() => {
-    if (!selectedPhoto) return
+    if (selectedPhotoIndex === null) return
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelectedPhoto(null)
+      if (e.key === 'Escape') closeLightbox()
+      if (e.key === 'ArrowLeft') prevPhoto()
+      if (e.key === 'ArrowRight') nextPhoto()
     }
     document.addEventListener('keydown', handleKeyDown)
     closeLightboxRef.current?.focus()
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [selectedPhoto])
+  }, [selectedPhotoIndex])
 
   useEffect(() => {
     const id = params.id as string
@@ -480,7 +492,7 @@ export default function AsadoDetailPage() {
                         <button
                           key={foto}
                           type="button"
-                          onClick={() => setSelectedPhoto(foto)}
+                          onClick={() => openLightbox(fotoIndex)}
                           className="relative aspect-square overflow-hidden rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
                         >
                           <img
@@ -597,27 +609,64 @@ export default function AsadoDetailPage() {
         </div>
       )}
 
-      {selectedPhoto && (
+      {selectedPhotoIndex !== null && (
         <div
           className="fixed inset-0 z-50 bg-background/90 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setSelectedPhoto(null)}
+          onClick={closeLightbox}
+          onTouchStart={(e) => { touchStartX.current = e.touches[0].clientX }}
+          onTouchEnd={(e) => {
+            const diff = touchStartX.current - e.changedTouches[0].clientX
+            if (Math.abs(diff) > 50) diff > 0 ? nextPhoto() : prevPhoto()
+          }}
           role="dialog"
           aria-modal="true"
         >
+          {/* Cerrar */}
           <button
             ref={closeLightboxRef}
             type="button"
             className="absolute top-4 right-4 rounded-full bg-card border border-border p-2 shadow-lg hover:bg-accent transition-colors"
-            onClick={() => setSelectedPhoto(null)}
+            onClick={closeLightbox}
           >
             <span className="sr-only">Cerrar</span>
             <X className="h-5 w-5" />
           </button>
+
+          {/* Indicador de posición */}
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 rounded-full bg-card border border-border px-3 py-1 text-sm font-medium shadow-lg">
+            {selectedPhotoIndex + 1} / {fotos.length}
+          </div>
+
+          {/* Flecha anterior */}
+          {fotos.length > 1 && (
+            <button
+              type="button"
+              className="absolute left-4 rounded-full bg-card border border-border p-2 shadow-lg hover:bg-accent transition-colors"
+              onClick={(e) => { e.stopPropagation(); prevPhoto() }}
+            >
+              <span className="sr-only">Anterior</span>
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+          )}
+
+          {/* Imagen */}
           <img
-            src={selectedPhoto || "/placeholder.svg"}
-            alt="Foto ampliada"
+            src={fotos[selectedPhotoIndex] || "/placeholder.svg"}
+            alt={`Foto ${selectedPhotoIndex + 1} de ${fotos.length}`}
             className="max-h-[85vh] max-w-[90vw] object-contain rounded-xl"
           />
+
+          {/* Flecha siguiente */}
+          {fotos.length > 1 && (
+            <button
+              type="button"
+              className="absolute right-4 rounded-full bg-card border border-border p-2 shadow-lg hover:bg-accent transition-colors"
+              onClick={(e) => { e.stopPropagation(); nextPhoto() }}
+            >
+              <span className="sr-only">Siguiente</span>
+              <ChevronRight className="h-5 w-5" />
+            </button>
+          )}
         </div>
       )}
     </div>
