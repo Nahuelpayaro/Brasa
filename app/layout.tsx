@@ -1,17 +1,13 @@
 import React from "react"
 import type { Metadata } from 'next'
-import { Geist, Geist_Mono } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import { Toaster } from 'sonner'
+import { ThemeProvider } from '@/components/theme-provider'
 import './globals.css'
 
-const _geist = Geist({ subsets: ["latin"] });
-const _geistMono = Geist_Mono({ subsets: ["latin"] });
-
 export const metadata: Metadata = {
-  title: 'Asados',
-  description: 'Registro de los asados del grupo',
-  generator: 'v0.app',
+  title: 'Asados del Grupo',
+  description: 'Organiza asados, asistentes, fotos y cuentas compartidas en un solo lugar.',
   icons: {
     icon: [
       {
@@ -37,11 +33,21 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en">
-      <body className={`font-sans antialiased`}>
-        {children}
-        <Toaster richColors />
-        <Analytics />
+    <html lang="es" suppressHydrationWarning>
+      <body className="font-sans antialiased">
+        <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+          {children}
+          <Toaster
+            richColors
+            toastOptions={{
+              classNames: {
+                toast:
+                  'border border-border/60 bg-card text-card-foreground shadow-[0_24px_80px_rgba(54,35,18,0.15)]',
+              },
+            }}
+          />
+          <Analytics />
+        </ThemeProvider>
       </body>
     </html>
   )

@@ -7,40 +7,9 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { ArrowRight, Calculator, CheckCircle, Pencil, Save } from 'lucide-react'
 import { getGastos, saveGastos } from '@/lib/asados-store'
+import { calcularLiquidacion } from '@/lib/division-utils'
 import { toast } from 'sonner'
-
-interface Deuda {
-  de: string
-  a: string
-  monto: number
-}
-
-function calcularLiquidacion(pagos: { nombre: string; monto: number }[]): Deuda[] {
-  const total = pagos.reduce((s, p) => s + p.monto, 0)
-  if (total === 0 || pagos.length < 2) return []
-
-  const share = total / pagos.length
-  const sorted = pagos
-    .map((p) => ({ nombre: p.nombre, saldo: Math.round((p.monto - share) * 100) / 100 }))
-    .sort((a, b) => a.saldo - b.saldo)
-
-  const deudas: Deuda[] = []
-  let i = 0
-  let j = sorted.length - 1
-
-  while (i < j) {
-    const monto = Math.min(Math.abs(sorted[i].saldo), sorted[j].saldo)
-    if (monto > 0.5) {
-      deudas.push({ de: sorted[i].nombre, a: sorted[j].nombre, monto: Math.round(monto) })
-    }
-    sorted[i].saldo += monto
-    sorted[j].saldo -= monto
-    if (Math.abs(sorted[i].saldo) < 0.5) i++
-    if (Math.abs(sorted[j].saldo) < 0.5) j--
-  }
-
-  return deudas
-}
+import { formatearMoneda } from '@/lib/utils'
 
 export function DivisoraGastos({ asadoId, asistentes }: { asadoId: string; asistentes: string[] }) {
   const [montos, setMontos] = useState<Record<string, string>>(() =>
@@ -93,7 +62,7 @@ export function DivisoraGastos({ asadoId, asistentes }: { asadoId: string; asist
 
   if (isLoading) {
     return (
-      <Card className="border-border/50">
+      <Card className="surface-panel border-none">
         <CardHeader className="pb-3">
           <Skeleton className="h-5 w-40" />
         </CardHeader>
@@ -111,7 +80,7 @@ export function DivisoraGastos({ asadoId, asistentes }: { asadoId: string; asist
   }
 
   return (
-    <Card className="border-border/50">
+    <Card className="surface-panel border-none">
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center gap-2 text-base">
@@ -132,6 +101,10 @@ export function DivisoraGastos({ asadoId, asistentes }: { asadoId: string; asist
         </div>
       </CardHeader>
       <CardContent className="pt-0 space-y-4">
+        <div className="rounded-[22px] bg-muted/60 px-4 py-4 text-sm leading-6 text-muted-foreground">
+          Registrá lo que puso cada persona para el total compartido. Puede incluir bebidas, postre y extras sin tocar el costo base del asado.
+        </div>
+
         {/* Inputs / valores por persona */}
         <div className="space-y-2">
           {asistentes.map((nombre) => (
@@ -163,14 +136,20 @@ export function DivisoraGastos({ asadoId, asistentes }: { asadoId: string; asist
         {/* Resumen y liquidación */}
         {total > 0 && (
           <>
-            <div className="flex justify-between text-xs text-muted-foreground border-t border-border/50 pt-3">
-              <span>
-                Total: <strong className="text-foreground">${total.toLocaleString('es-AR')}</strong>
-              </span>
-              <span>
-                Parte igualitaria:{' '}
-                <strong className="text-foreground">${Math.round(share).toLocaleString('es-AR')}</strong>
-              </span>
+            <div className="grid gap-3 border-t border-border/50 pt-3 sm:grid-cols-2">
+              <div className="rounded-[20px] bg-muted/60 px-3 py-3 text-xs text-muted-foreground">
+                <span className="block uppercase tracking-[0.18em]">Total registrado</span>
+                <strong className="mt-2 block text-lg text-foreground">{formatearMoneda(total)}</strong>
+              </div>
+              <div className="rounded-[20px] bg-muted/60 px-3 py-3 text-xs text-muted-foreground">
+                <span className="block uppercase tracking-[0.18em]">Parte igualitaria</span>
+                <strong className="mt-2 block text-lg text-foreground">{formatearMoneda(Math.round(share))}</strong>
+              </div>
+            </div>
+
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <span>Participan {asistentes.length} personas</span>
+              <span>{deudas.length} movimientos sugeridos</span>
             </div>
 
             {deudas.length > 0 ? (
@@ -187,7 +166,7 @@ export function DivisoraGastos({ asadoId, asistentes }: { asadoId: string; asist
                     <ArrowRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                     <span className="font-medium truncate">{d.a}</span>
                     <span className="ml-auto font-semibold text-primary shrink-0">
-                      ${d.monto.toLocaleString('es-AR')}
+                      {formatearMoneda(d.monto)}
                     </span>
                   </div>
                 ))}

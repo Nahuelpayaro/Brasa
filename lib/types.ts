@@ -26,3 +26,25 @@ export interface EstadisticasData {
   promedioAsistentes: number
   rankingAsistentes: { nombre: string; cantidad: number }[]
 }
+
+export interface Contacto {
+  id: string
+  nombre: string
+  alias?: string
+  createdAt: string
+}
+
+export interface DivisionParticipante {
+  id: string
+  nombre: string
+  monto: number
+}
+
+export interface Division {
+  id: string
+  nombre: string
+  total: number
+  createdAt: string
+  asadoId?: string
+  participantes: DivisionParticipante[]
+}

@@ -1,50 +1,58 @@
 'use client'
 
-import React from "react"
-import { useState, useCallback, useEffect } from 'react'
+import { startTransition, useState, useCallback, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { X, Plus, Loader2, ImageIcon, Save } from 'lucide-react'
+import { X, Plus, Loader2, ImageIcon, Save, CalendarDays, MapPin, Users, StickyNote, ReceiptText } from 'lucide-react'
 import { saveAsado, getNextNumero, getNombresAsistentes, getLugaresAsados } from '@/lib/asados-store'
 import { AutocompleteInput } from '@/components/autocomplete-input'
 import type { Asado } from '@/lib/types'
-import { z } from 'zod'
-
-const asadoSchema = z.object({
-  fecha: z.string().min(1, 'La fecha es requerida'),
-  lugar: z.string().min(2, 'El lugar debe tener al menos 2 caracteres').max(100),
-  montoTotal: z.number({ invalid_type_error: 'El monto debe ser un número' }).min(0, 'El monto no puede ser negativo'),
-  asistentes: z.array(z.string()).min(1, 'Debe haber al menos un asistente'),
-})
+import { MAX_UPLOAD_FILES, uploadPhotos } from '@/lib/upload-client'
+import { formatearFecha, formatearMoneda, getErrorMessage } from '@/lib/utils'
+import { toast } from 'sonner'
+import { asadoSchema, limpiarAsistentes } from '@/lib/asado-validation'
 
 interface AsistenteEntry {
   id: string
   nombre: string
 }
 
-function normalizarNombre(nombre: string): string {
-  const s = nombre.trim()
-  if (!s) return ''
-  return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase()
-}
-
-export function AsadoForm() {
+export function AsadoForm({
+  initialAsistentesCount = 1,
+  initialNotas,
+}: {
+  initialAsistentesCount?: number
+  initialNotas?: string
+}) {
   const router = useRouter()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [nombresExistentes, setNombresExistentes] = useState<string[]>([])
   const [lugaresExistentes, setLugaresExistentes] = useState<string[]>([])
   const [fecha, setFecha] = useState('')
   const [lugar, setLugar] = useState('')
-  const [asistentes, setAsistentes] = useState<AsistenteEntry[]>([{ id: crypto.randomUUID(), nombre: '' }])
+  const [asistentes, setAsistentes] = useState<AsistenteEntry[]>(() =>
+    Array.from({ length: Math.max(1, initialAsistentesCount) }, () => ({
+      id: crypto.randomUUID(),
+      nombre: '',
+    }))
+  )
   const [montoTotal, setMontoTotal] = useState('')
-  const [notas, setNotas] = useState('')
+  const [notas, setNotas] = useState(initialNotas ?? '')
   const [fotos, setFotos] = useState<File[]>([])
   const [fotoPreviews, setFotoPreviews] = useState<string[]>([])
   const [errores, setErrores] = useState<Record<string, string>>({})
+
+  const asistentesLimpios = useMemo(
+    () => limpiarAsistentes(asistentes.map((a) => a.nombre)),
+    [asistentes]
+  )
+
+  const montoNumerico = Number.parseFloat(montoTotal)
+  const montoValido = Number.isFinite(montoNumerico) ? montoNumerico : 0
 
   const addAsistente = () => {
     setAsistentes((prev) => [...prev, { id: crypto.randomUUID(), nombre: '' }])
@@ -61,12 +69,23 @@ export function AsadoForm() {
   }
 
   useEffect(() => {
-    getNombresAsistentes().then(setNombresExistentes).catch(() => {})
-    getLugaresAsados().then(setLugaresExistentes).catch(() => {})
+    Promise.all([getNombresAsistentes(), getLugaresAsados()])
+      .then(([nombres, lugares]) => {
+        setNombresExistentes(nombres)
+        setLugaresExistentes(lugares)
+      })
+      .catch(() => {})
   }, [])
 
   const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || [])
+    const totalPhotos = fotos.length + files.length
+
+    if (totalPhotos > MAX_UPLOAD_FILES) {
+      toast.error(`Podés cargar hasta ${MAX_UPLOAD_FILES} fotos por asado`)
+      return
+    }
+
     setFotos((prev) => [...prev, ...files])
 
     files.forEach((file) => {
@@ -76,7 +95,7 @@ export function AsadoForm() {
       }
       reader.readAsDataURL(file)
     })
-  }, [])
+  }, [fotos.length])
 
   const removePhoto = (index: number) => {
     setFotos((prev) => prev.filter((_, i) => i !== index))
@@ -87,14 +106,10 @@ export function AsadoForm() {
     e.preventDefault()
     setErrores({})
 
-    const asistentesLimpios = asistentes
-      .map((a) => normalizarNombre(a.nombre))
-      .filter((nombre) => nombre.length > 0)
-
     const validacion = asadoSchema.safeParse({
       fecha,
       lugar,
-      montoTotal: Number.parseFloat(montoTotal),
+      montoTotal: montoNumerico,
       asistentes: asistentesLimpios,
     })
 
@@ -110,27 +125,7 @@ export function AsadoForm() {
     setIsSubmitting(true)
 
     try {
-      let uploadedUrls: string[] = []
-
-      if (fotos.length > 0) {
-        const formData = new FormData()
-        fotos.forEach((file) => {
-          formData.append('files', file)
-        })
-
-        const response = await fetch('/api/upload', {
-          method: 'POST',
-          body: formData,
-        })
-
-        if (!response.ok) {
-          const errorData = await response.json().catch(() => ({}))
-          throw new Error(errorData.error || 'Error al subir las fotos')
-        }
-
-        const data = await response.json()
-        uploadedUrls = data.urls || []
-      }
+      const uploadedUrls = await uploadPhotos(fotos)
 
       const nuevoAsado: Asado = {
         id: crypto.randomUUID(),
@@ -145,27 +140,40 @@ export function AsadoForm() {
       }
 
       await saveAsado(nuevoAsado)
-      router.push('/')
-      router.refresh()
+      startTransition(() => {
+        router.push('/')
+        router.refresh()
+      })
+      toast.success(`Asado #${nuevoAsado.numero} guardado`)
     } catch (error: unknown) {
-      const msg = error instanceof Error ? error.message : JSON.stringify(error)
+      const msg = getErrorMessage(error, 'No pudimos guardar el asado')
       console.error('Error saving asado:', msg)
-      alert(`Error al guardar: ${msg}`)
+      toast.error(`Error al guardar: ${msg}`)
     } finally {
       setIsSubmitting(false)
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5 pb-24">
-      <Card className="border-border/50">
+    <form onSubmit={handleSubmit} className="grid gap-5 pb-24 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
+      <div className="space-y-5">
+      <Card className="surface-highlight border-none">
         <CardHeader className="pb-4">
-          <CardTitle className="text-base">Datos del Asado</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <ReceiptText className="h-4 w-4 text-primary" />
+            Datos del asado
+          </CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Primero cargá la fecha, el lugar y lo que costó el asado en sí.
+          </p>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="fecha" className="text-sm">Fecha</Label>
+              <Label htmlFor="fecha" className="text-sm flex items-center gap-2">
+                <CalendarDays className="h-4 w-4 text-primary" />
+                Fecha
+              </Label>
               <Input
                 id="fecha"
                 type="date"
@@ -177,7 +185,10 @@ export function AsadoForm() {
               {errores.fecha && <p className="text-xs text-destructive">{errores.fecha}</p>}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="lugar" className="text-sm">Lugar</Label>
+              <Label htmlFor="lugar" className="text-sm flex items-center gap-2">
+                <MapPin className="h-4 w-4 text-primary" />
+                Lugar
+              </Label>
               <AutocompleteInput
                 id="lugar"
                 placeholder="Casa de Juan, el club..."
@@ -191,7 +202,10 @@ export function AsadoForm() {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="monto" className="text-sm">Gasto del Asado ($)</Label>
+            <Label htmlFor="monto" className="text-sm flex items-center gap-2">
+              <ReceiptText className="h-4 w-4 text-primary" />
+              Gasto del asado
+            </Label>
             <Input
               id="monto"
               type="number"
@@ -203,14 +217,23 @@ export function AsadoForm() {
               required
               className="rounded-lg"
             />
+            <p className="text-xs text-muted-foreground">
+              Este monto es solo carne, carbón y base del asado. La divisora va aparte.
+            </p>
             {errores.montoTotal && <p className="text-xs text-destructive">{errores.montoTotal}</p>}
           </div>
         </CardContent>
       </Card>
 
-      <Card className="border-border/50">
+      <Card className="surface-panel border-none">
         <CardHeader className="pb-4">
-          <CardTitle className="text-base">Asistentes</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <Users className="h-4 w-4 text-primary" />
+            Asistentes
+          </CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Sumá a todos los que estuvieron. Los nombres se normalizan al guardar.
+          </p>
         </CardHeader>
         <CardContent className="space-y-3">
           {asistentes.map((asistente) => (
@@ -248,11 +271,20 @@ export function AsadoForm() {
         </CardContent>
       </Card>
 
-      <Card className="border-border/50">
+      <Card className="surface-panel border-none">
         <CardHeader className="pb-4">
-          <CardTitle className="text-base">Fotos</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <ImageIcon className="h-4 w-4 text-primary" />
+            Fotos
+          </CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Opcional, pero clave para que el historial del grupo tenga memoria real.
+          </p>
         </CardHeader>
         <CardContent>
+          <p className="mb-3 text-xs text-muted-foreground">
+            Hasta {MAX_UPLOAD_FILES} fotos por asado. Se suben todas juntas al guardar.
+          </p>
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
             {fotoPreviews.map((preview, index) => (
               <div key={preview} className="relative aspect-square">
@@ -287,11 +319,22 @@ export function AsadoForm() {
         </CardContent>
       </Card>
 
-      <Card className="border-border/50">
+      <Card className="surface-panel border-none">
         <CardHeader className="pb-4">
-          <CardTitle className="text-base">Notas</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <StickyNote className="h-4 w-4 text-primary" />
+            Notas
+          </CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Dejá anécdotas, menú, quién asó o cualquier detalle que valga recordar.
+          </p>
         </CardHeader>
         <CardContent>
+          {initialNotas && (
+            <div className="mb-3 rounded-[18px] border border-primary/15 bg-primary/5 px-4 py-3 text-sm text-muted-foreground">
+              Trajimos este contexto desde la calculadora para que arranques más rápido.
+            </div>
+          )}
           <Textarea
             placeholder="Anecdotas, que se comio, quien aso..."
             value={notas}
@@ -301,9 +344,55 @@ export function AsadoForm() {
           />
         </CardContent>
       </Card>
+      </div>
+
+      <aside className="lg:sticky lg:top-24">
+        <Card className="surface-panel border-none">
+          <CardHeader className="pb-4">
+            <CardTitle className="text-lg">Vista previa del registro</CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Un resumen rápido para validar antes de guardar.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-4 text-sm">
+            <div className="rounded-[22px] bg-muted/70 px-4 py-4">
+              <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Fecha</p>
+              <p className="mt-2 font-medium text-foreground">
+                {fecha ? formatearFecha(fecha, { day: 'numeric', month: 'long', year: 'numeric' }) : 'Elegí una fecha'}
+              </p>
+            </div>
+            <div className="rounded-[22px] bg-muted/70 px-4 py-4">
+              <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Lugar</p>
+              <p className="mt-2 font-medium text-foreground">{lugar || 'Todavía sin lugar'}</p>
+            </div>
+            <div className="rounded-[22px] bg-muted/70 px-4 py-4">
+              <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Costo base</p>
+              <p className="mt-2 font-medium text-foreground">{montoValido > 0 ? formatearMoneda(montoValido) : 'Todavía sin monto'}</p>
+            </div>
+            <div className="rounded-[22px] bg-muted/70 px-4 py-4">
+              <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Asistencia</p>
+              <p className="mt-2 font-medium text-foreground">
+                {asistentesLimpios.length > 0 ? asistentesLimpios.join(', ') : 'Todavía sin asistentes'}
+              </p>
+            </div>
+            <div className="rounded-[22px] bg-muted/70 px-4 py-4">
+              <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Notas</p>
+              <p className="mt-2 font-medium text-foreground">
+                {notas ? notas : 'Todavía sin contexto adicional'}
+              </p>
+            </div>
+            <div className="rounded-[22px] bg-muted/70 px-4 py-4">
+              <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Adjuntos</p>
+              <p className="mt-2 font-medium text-foreground">
+                {fotoPreviews.length} {fotoPreviews.length === 1 ? 'foto lista para subir' : 'fotos listas para subir'}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      </aside>
 
       <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-background/95 backdrop-blur-sm">
-        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-3 flex gap-3">
+        <div className="mx-auto flex max-w-5xl gap-3 px-4 py-3 sm:px-6">
           <Button
             type="button"
             variant="outline"
