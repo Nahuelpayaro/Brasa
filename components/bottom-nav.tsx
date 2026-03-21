@@ -2,44 +2,42 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Calculator, Divide, Home } from 'lucide-react'
+import { Calculator, Home, Receipt } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const items = [
   { href: '/', label: 'Inicio', icon: Home },
   { href: '/calculadora', label: 'Calculadora', icon: Calculator },
-  { href: '/divisora', label: 'Divisora', icon: Divide },
+  { href: '/divisora', label: 'Divisora', icon: Receipt },
 ]
 
 export function BottomNav() {
   const pathname = usePathname()
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50 px-4 pb-4 md:pb-5">
-      <nav
-        aria-label="Navegacion principal"
-        className="pointer-events-auto mx-auto flex max-w-md items-center justify-between rounded-[28px] border border-border/70 bg-card/95 p-2 shadow-[0_24px_70px_rgba(65,42,22,0.16)] backdrop-blur-xl md:max-w-xl md:rounded-full md:px-2.5 md:py-2"
-      >
-        {items.map(({ href, label, icon: Icon }) => {
-          const isActive = pathname === href
+    <nav
+      aria-label="Navegacion principal"
+      className="fixed bottom-0 left-0 z-50 flex w-full justify-around rounded-t-[1.5rem] border-t border-outline-variant/15 bg-surface/80 px-4 pb-8 pt-3 shadow-[0_-8px_24px_rgba(162,56,0,0.06)] backdrop-blur-xl dark:rounded-t-[2rem] dark:border-transparent dark:bg-[#0e0e0e]/90 dark:shadow-[0_-12px_24px_rgba(249,115,22,0.05)]"
+    >
+      {items.map(({ href, label, icon: Icon }) => {
+        const isActive = pathname === href
 
-          return (
-            <Link
-              key={href}
-              href={href}
-              className={cn(
-                'flex min-h-[56px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[22px] px-3 text-[0.72rem] font-medium text-muted-foreground transition-all duration-300 md:min-h-[48px] md:flex-row md:gap-2 md:rounded-full md:px-4 md:text-sm',
-                isActive
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'hover:bg-accent/75 hover:text-foreground'
-              )}
-            >
-              <Icon className="h-5 w-5 md:h-4.5 md:w-4.5" />
-              <span className="truncate">{label}</span>
-            </Link>
-          )
-        })}
-      </nav>
-    </div>
+        return (
+          <Link
+            key={href}
+            href={href}
+            className={cn(
+              'flex min-h-[48px] min-w-0 flex-col items-center justify-center px-5 py-2 font-headline text-[10px] font-extrabold uppercase tracking-wider transition-colors dark:font-medium dark:tracking-[0.1em]',
+              isActive
+                ? 'rounded-2xl bg-orange-100 text-orange-700 dark:scale-110 dark:bg-transparent dark:text-primary dark:drop-shadow-[0_0_8px_rgba(249,115,22,0.6)]'
+                : 'text-on-surface-variant dark:text-[#353534] dark:hover:text-[#ffb690]'
+            )}
+          >
+            <Icon className="mb-1 h-6 w-6" strokeWidth={isActive ? 2.25 : 2} />
+            <span className="truncate">{label}</span>
+          </Link>
+        )
+      })}
+    </nav>
   )
 }

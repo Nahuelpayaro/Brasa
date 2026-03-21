@@ -6,10 +6,7 @@ import Link from 'next/link'
 import { PageShell } from '@/components/page-shell'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,13 +20,14 @@ import {
 } from '@/components/ui/alert-dialog'
 import {
   ArrowLeft,
-  Calculator,
-  CalendarDays,
+  Calendar,
+  Camera,
+  Check,
   ChevronLeft,
   ChevronRight,
-  Divide,
   DollarSign,
-  ImageIcon,
+  Flame,
+  ImagePlus,
   Loader2,
   MapPin,
   Pencil,
@@ -37,7 +35,6 @@ import {
   Save,
   StickyNote,
   Trash2,
-  Users,
   X,
 } from 'lucide-react'
 import { getAsadoById, deleteAsado, updateAsado, getNombresAsistentes, getLugaresAsados } from '@/lib/asados-store'
@@ -45,7 +42,7 @@ import { AutocompleteInput } from '@/components/autocomplete-input'
 import type { Asado } from '@/lib/types'
 import { DivisoraGastos } from '@/components/divisora-gastos'
 import { MAX_UPLOAD_FILES, uploadPhotos } from '@/lib/upload-client'
-import { formatearFecha, formatearMoneda, getErrorMessage } from '@/lib/utils'
+import { cn, formatearFecha, formatearMoneda, getErrorMessage } from '@/lib/utils'
 import { toast } from 'sonner'
 import { asadoSchema, limpiarAsistentes } from '@/lib/asado-validation'
 
@@ -61,6 +58,17 @@ interface AsadoDetailPageProps {
   initialNombresExistentes?: string[]
   initialLugaresExistentes?: string[]
 }
+
+function inicialesAsistente(nombre: string): string {
+  const t = nombre.trim()
+  if (!t) return '?'
+  const parts = t.split(/\s+/).filter(Boolean)
+  if (parts.length >= 2) return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase()
+  return parts[0].slice(0, 2).toUpperCase()
+}
+
+const fieldInputClass =
+  'h-14 w-full rounded-xl border-0 bg-surface-container-high px-4 text-base text-on-surface shadow-none ring-0 placeholder:text-on-surface-variant/50 focus-visible:ring-2 focus-visible:ring-primary/40 dark:rounded-2xl dark:text-[#e5e2e1] dark:placeholder:text-on-surface-variant/40 dark:[color-scheme:dark]'
 
 export function AsadoDetailPage({
   asadoId,
@@ -255,15 +263,15 @@ export function AsadoDetailPage({
 
   if (isLoading) {
     return (
-      <PageShell contentClassName="mx-auto w-full max-w-5xl px-4 pb-16 pt-6 sm:px-6 md:pt-8 lg:px-8">
-        <div className="surface-panel h-96 animate-pulse" />
+      <PageShell>
+        <div className="h-96 animate-pulse rounded-2xl bg-surface-container dark:bg-white/5" />
       </PageShell>
     )
   }
 
   if (!asado) {
     return (
-      <PageShell contentClassName="mx-auto w-full max-w-5xl px-4 pb-16 pt-6 text-center sm:px-6 md:pt-8 lg:px-8">
+      <PageShell contentClassName="text-center">
         <div className="surface-panel px-6 py-16">
           <h1 className="mb-4 text-xl font-semibold">
             {loadError ? 'No pudimos cargar este asado' : 'Asado no encontrado'}
@@ -286,317 +294,436 @@ export function AsadoDetailPage({
     )
   }
 
-  const fechaFormateada = formatearFecha(asado.fecha, {
-    weekday: 'long',
+  const fechaCorta = formatearFecha(asado.fecha, {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
   })
 
+  const deleteDialog = (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <button
+          type="button"
+          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-surface-container-high text-destructive transition-transform active:scale-95 dark:border dark:border-white/5 dark:bg-surface-variant"
+          aria-label="Eliminar asado"
+        >
+          <Trash2 className="h-5 w-5" />
+        </button>
+      </AlertDialogTrigger>
+      <AlertDialogContent className="rounded-xl">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Eliminar asado</AlertDialogTitle>
+          <AlertDialogDescription>
+            Estas seguro que queres eliminar el Asado #{asado.numero}? Esta accion no se puede deshacer.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel className="h-11 rounded-lg">Cancelar</AlertDialogCancel>
+          <AlertDialogAction onClick={handleDelete} className="h-11 rounded-lg bg-[#DC2626] text-white hover:bg-[#B91C1C]">
+            Eliminar
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+
   return (
-    <PageShell contentClassName="mx-auto w-full max-w-5xl px-4 pb-24 pt-6 sm:px-6 md:pt-8 lg:px-8">
-      <div className="mb-6 flex items-center justify-between">
-        <Link href="/">
-          <Button variant="ghost" size="sm" className="min-h-[44px] gap-2 rounded-lg -ml-2">
-            <ArrowLeft className="h-4 w-4" />
-            Volver
-          </Button>
-        </Link>
-        <div className="flex items-center gap-1">
-          {!isEditing && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={enterEditMode}
-              className="min-h-[44px] gap-1.5 rounded-lg px-3 text-muted-foreground hover:text-foreground"
-            >
-              <Pencil className="h-4 w-4" />
-              Editar
-            </Button>
-          )}
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button variant="ghost" size="sm" className="min-h-[44px] gap-1.5 rounded-lg px-3 text-muted-foreground hover:text-destructive">
-                <Trash2 className="h-4 w-4" />
-                Eliminar
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent className="rounded-xl">
-              <AlertDialogHeader>
-                <AlertDialogTitle>Eliminar asado</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Estas seguro que queres eliminar el Asado #{asado.numero}? Esta accion no se puede deshacer.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel className="h-11 rounded-lg">Cancelar</AlertDialogCancel>
-                <AlertDialogAction onClick={handleDelete} className="h-11 rounded-lg bg-[#DC2626] text-white hover:bg-[#B91C1C]">
-                  Eliminar
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </div>
-      </div>
+    <PageShell contentClassName={isEditing ? 'pb-48' : undefined}>
+      <Link
+        href="/"
+        className="mb-6 inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-on-surface-variant transition-colors hover:text-on-surface"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Volver
+      </Link>
 
-      <div className="space-y-5">
-        <section className="surface-highlight overflow-hidden px-5 py-6 sm:px-7">
-          <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <p className="section-kicker mb-2">Jornada registrada</p>
-              <h1 className="text-4xl sm:text-5xl">Asado #{asado.numero}</h1>
-              {!isEditing && (
-                <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground capitalize sm:text-base">
-                  {fechaFormateada}
-                </p>
-              )}
-            </div>
-
-            {!isEditing && (
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-[22px] border border-primary/15 bg-background/80 px-4 py-4">
-                  <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Costo base</p>
-                  <p className="mt-2 text-lg font-semibold">{formatearMoneda(asado.montoTotal)}</p>
-                </div>
-                <div className="rounded-[22px] border border-primary/15 bg-background/80 px-4 py-4">
-                  <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Asistencia</p>
-                  <p className="mt-2 text-lg font-semibold">{asado.asistentes.length} personas</p>
-                </div>
+      <div className="space-y-8">
+        {!isEditing && (
+          <>
+            <section className="space-y-2">
+              <span className="inline-block rounded-full bg-secondary-container/30 px-3 py-1 font-headline text-[10px] font-bold uppercase tracking-widest text-stitch-secondary dark:border dark:border-primary/20 dark:bg-primary/10 dark:text-primary dark:tracking-[0.1em]">
+                Evento Finalizado
+              </span>
+              <h1 className="font-headline text-4xl font-black tracking-tighter text-on-surface dark:font-extrabold dark:text-[#e5e2e1]">
+                Asado #{asado.numero}
+              </h1>
+              <div className="mt-1 flex items-center gap-2 font-medium text-on-surface-variant dark:mt-2 dark:text-sm">
+                <Calendar className="h-4 w-4 shrink-0" />
+                <span className="capitalize">{fechaCorta}</span>
               </div>
+            </section>
+
+            <section className="-mx-6">
+              <div className="hide-scrollbar flex gap-4 overflow-x-auto px-6">
+                {fotos.length === 0 ? (
+                  <>
+                    <div className="flex h-32 w-48 flex-none items-center justify-center overflow-hidden rounded-2xl bg-surface-container shadow-sm dark:h-36 dark:border dark:border-white/5 dark:bg-surface-variant">
+                      <Flame className="h-12 w-12 text-on-surface-variant" />
+                    </div>
+                    <div className="flex h-32 w-32 flex-none flex-col items-center justify-center rounded-2xl border-2 border-dashed border-outline-variant/30 bg-surface-container text-on-surface-variant dark:h-36 dark:border-outline/30 dark:bg-surface-variant/40">
+                      <ImagePlus className="mb-1 h-8 w-8" />
+                      <span className="text-[10px] font-bold uppercase tracking-wider">Sin fotos</span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {fotos.map((foto, fotoIndex) => (
+                      <button
+                        key={foto}
+                        type="button"
+                        onClick={() => openLightbox(fotoIndex)}
+                        className={cn(
+                          'relative flex-none overflow-hidden rounded-2xl shadow-sm',
+                          fotoIndex === 0 ? 'h-32 w-48' : 'h-32 w-32',
+                          'focus:outline-none focus:ring-2 focus:ring-primary'
+                        )}
+                      >
+                        <img
+                          src={foto || '/placeholder.svg'}
+                          alt=""
+                          className="h-full w-full object-cover transition-transform hover:scale-105"
+                        />
+                      </button>
+                    ))}
+                  </>
+                )}
+              </div>
+            </section>
+
+            <section className="grid grid-cols-2 gap-4">
+              <div className="flex flex-col justify-between rounded-2xl bg-surface-container-lowest p-5 shadow-[0_4px_12px_rgba(0,0,0,0.03)] dark:glass-card dark:rounded-3xl dark:shadow-none">
+                <div>
+                  <MapPin className="mb-2 h-5 w-5 text-primary-fixed-dim dark:mb-2 dark:h-6 dark:w-6 dark:text-primary" />
+                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant dark:text-[10px] dark:font-extrabold dark:tracking-[0.1em]">
+                    Lugar
+                  </h3>
+                </div>
+                <p className="mt-2 text-lg font-bold leading-tight text-on-surface dark:mt-3 dark:text-[#e5e2e1]">{asado.lugar}</p>
+              </div>
+              <div className="flex flex-col justify-between rounded-2xl bg-surface-container-lowest p-5 shadow-[0_4px_12px_rgba(0,0,0,0.03)] dark:glass-card dark:rounded-3xl dark:shadow-none">
+                <div>
+                  <DollarSign className="mb-2 h-5 w-5 text-primary-fixed-dim dark:mb-2 dark:h-6 dark:w-6 dark:text-[#ffb690]" />
+                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant dark:text-[10px] dark:font-extrabold dark:tracking-[0.1em]">
+                    Gasto total
+                  </h3>
+                </div>
+                <p className="mt-2 text-lg font-bold leading-tight text-on-surface dark:mt-3 dark:text-[#e5e2e1]">
+                  {formatearMoneda(asado.montoTotal)}
+                </p>
+              </div>
+            </section>
+
+            <section className="space-y-4">
+              <div className="flex items-end justify-between px-1">
+                <h2 className="font-headline text-xl font-black tracking-tight text-on-surface dark:font-bold dark:text-[#e5e2e1]">
+                  Asistentes
+                </h2>
+                <span className="text-sm font-bold text-on-surface-variant dark:text-[11px] dark:uppercase dark:tracking-wider">
+                  {asado.asistentes.length} {asado.asistentes.length === 1 ? 'persona' : 'personas'}
+                </span>
+              </div>
+              <div className="space-y-3 dark:space-y-2">
+                {asado.asistentes.map((nombre, idx) => {
+                  const ini = inicialesAsistente(nombre)
+                  const rol = idx === 0 ? 'Organizador' : idx % 2 === 1 ? 'Invitada' : 'Invitado'
+                  const badgeClass =
+                    idx % 3 === 1
+                      ? 'bg-primary-container text-on-primary-container dark:bg-white/5 dark:text-on-surface-variant dark:ring-1 dark:ring-white/10'
+                      : 'bg-tertiary-container text-on-tertiary-container dark:border dark:border-primary/30 dark:bg-primary/10 dark:text-primary'
+                  const badgeText = idx % 3 === 1 ? 'Debe' : 'Pagó'
+                  const avatarClass =
+                    idx === 2
+                      ? 'bg-orange-200 text-primary dark:border dark:border-white/10 dark:bg-surface-variant dark:text-primary'
+                      : idx === 0
+                        ? 'bg-primary/20 text-primary dark:border dark:border-primary/30 dark:bg-primary/20'
+                        : 'bg-surface-container text-on-surface-variant dark:bg-surface-variant'
+
+                  return (
+                    <div
+                      key={nombre}
+                      className="flex items-center justify-between rounded-2xl bg-surface-container-low p-4 dark:glass-card"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={cn(
+                            'flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold',
+                            avatarClass
+                          )}
+                        >
+                          {ini.slice(0, 2)}
+                        </div>
+                        <div>
+                          <p className="text-sm font-bold text-on-surface">{nombre}</p>
+                          <p className="text-[10px] font-semibold text-on-surface-variant dark:font-bold dark:uppercase dark:tracking-wider dark:text-primary">
+                            {rol}
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={cn(
+                          'rounded-full px-3 py-1 text-[10px] font-bold uppercase',
+                          badgeClass
+                        )}
+                      >
+                        {badgeText}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+
+            {asado.notas && (
+              <section className="rounded-2xl border border-outline-variant/15 bg-surface-container-low p-5 dark:border-white/10 dark:bg-white/5">
+                <div className="mb-2 flex items-center gap-2">
+                  <StickyNote className="h-4 w-4 text-primary" />
+                  <h3 className="font-headline text-base font-bold">Notas</h3>
+                </div>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed text-on-surface-variant">{asado.notas}</p>
+              </section>
             )}
-          </div>
-          {!isEditing && (
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <Link href="/calculadora" className="surface-panel flex items-center justify-between border-none px-4 py-4 transition-transform hover:-translate-y-0.5">
-                <div>
-                  <p className="section-kicker mb-1">Compra</p>
-                  <p className="font-semibold">Abrir calculadora</p>
-                  <p className="mt-1 text-sm text-muted-foreground">Estimá cortes y kilos sin salir del flujo.</p>
-                </div>
-                <Calculator className="h-5 w-5 text-primary" />
-              </Link>
-              <Link href="/divisora" className="surface-panel flex items-center justify-between border-none px-4 py-4 transition-transform hover:-translate-y-0.5">
-                <div>
-                  <p className="section-kicker mb-1">Cuentas</p>
-                  <p className="font-semibold">Ir a divisora</p>
-                  <p className="mt-1 text-sm text-muted-foreground">Seguís repartiendo extras o rearmando pagos.</p>
-                </div>
-                <Divide className="h-5 w-5 text-primary" />
-              </Link>
-            </div>
-          )}
-        </section>
+
+            {asado.asistentes.length > 1 && <DivisoraGastos asadoId={asado.id} asistentes={asado.asistentes} />}
+
+            <section className="flex gap-4 pt-4">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={enterEditMode}
+                className="signature-gradient h-14 flex-1 gap-2 rounded-2xl border-0 font-bold text-on-primary shadow-lg transition-transform hover:bg-transparent hover:text-on-primary active:scale-95 dark:font-black dark:uppercase dark:tracking-widest dark:shadow-[0_8px_24px_rgba(249,115,22,0.3)]"
+              >
+                <Pencil className="h-5 w-5" />
+                Editar
+              </Button>
+              {deleteDialog}
+            </section>
+          </>
+        )}
 
         {isEditing && (
-          <div className="space-y-5 pb-24">
-            <Card className="surface-panel border-none">
-              <CardHeader className="pb-4">
-                <CardTitle className="text-base">Datos del Asado</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="edit-fecha" className="text-sm">
-                      <CalendarDays className="mr-1.5 inline h-3.5 w-3.5 text-primary" />
-                      Fecha
-                    </Label>
-                    <Input id="edit-fecha" type="date" value={editFecha} onChange={(e) => setEditFecha(e.target.value)} className="rounded-lg" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="edit-lugar" className="text-sm">
-                      <MapPin className="mr-1.5 inline h-3.5 w-3.5 text-primary" />
-                      Lugar
-                    </Label>
-                    <AutocompleteInput id="edit-lugar" value={editLugar} onChange={setEditLugar} opciones={lugaresExistentes} />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="edit-monto" className="text-sm">
-                    <DollarSign className="mr-1.5 inline h-3.5 w-3.5 text-primary" />
-                    Gasto del Asado ($)
-                  </Label>
-                  <Input id="edit-monto" type="number" min="0" step="0.01" value={editMontoTotal} onChange={(e) => setEditMontoTotal(e.target.value)} className="rounded-lg" />
-                </div>
-              </CardContent>
-            </Card>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              void handleSave()
+            }}
+            className="space-y-8 pb-8"
+          >
+            <section className="space-y-1">
+              <h2 className="font-headline text-3xl font-extrabold tracking-tight text-on-surface">Editar Asado</h2>
+              <p className="text-sm text-on-surface-variant">Asado #{asado.numero}</p>
+            </section>
 
-            <Card className="surface-panel border-none">
-              <CardHeader className="pb-4">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Users className="h-4 w-4 text-primary" />
-                  Asistentes
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {editAsistentes.map((asistente) => (
-                  <div key={asistente.id} className="flex gap-2">
-                    <AutocompleteInput placeholder="Nombre" value={asistente.nombre} onChange={(v) => updateAsistenteNombre(asistente.id, v)} opciones={nombresExistentes} />
-                    {editAsistentes.length > 1 && (
-                      <Button type="button" variant="ghost" size="icon" onClick={() => removeAsistente(asistente.id)} className="h-11 w-11 shrink-0 text-muted-foreground hover:text-destructive">
-                        <X className="h-4 w-4" />
-                      </Button>
-                    )}
-                  </div>
-                ))}
-                <Button type="button" variant="outline" size="sm" onClick={addAsistente} className="h-11 w-full rounded-lg border-dashed bg-transparent">
-                  <Plus className="mr-2 h-4 w-4" />
-                  Agregar asistente
-                </Button>
-              </CardContent>
-            </Card>
-
-            <Card className="surface-panel border-none">
-              <CardHeader className="pb-4">
-                <CardTitle className="text-base">Fotos</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+            <div className="space-y-3">
+              {(editFotosExistentes.length > 0 || editFotosPreviews.length > 0) && (
+                <div className="grid grid-cols-3 gap-2">
                   {editFotosExistentes.map((url) => (
-                    <div key={url} className="relative aspect-square">
-                      <img src={url} alt="Foto existente" className="h-full w-full rounded-lg object-cover" />
-                      <Button type="button" variant="destructive" size="icon" className="absolute right-1.5 top-1.5 h-6 w-6 rounded-md" onClick={() => setEditFotosExistentes((prev) => prev.filter((f) => f !== url))}>
-                        <X className="h-3 w-3" />
+                    <div key={url} className="relative aspect-square overflow-hidden rounded-xl">
+                      <img src={url} alt="Foto existente" className="h-full w-full object-cover" />
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="icon"
+                        className="absolute right-1 top-1 h-7 w-7 rounded-md"
+                        onClick={() => setEditFotosExistentes((prev) => prev.filter((f) => f !== url))}
+                      >
+                        <X className="h-3.5 w-3.5" />
                       </Button>
                     </div>
                   ))}
                   {editFotosPreviews.map((preview, index) => (
-                    <div key={preview} className="relative aspect-square">
-                      <img src={preview} alt={`Nueva foto ${index + 1}`} className="h-full w-full rounded-lg object-cover ring-2 ring-primary/50" />
-                      <Button type="button" variant="destructive" size="icon" className="absolute right-1.5 top-1.5 h-6 w-6 rounded-md" onClick={() => removeNewPhoto(index)}>
-                        <X className="h-3 w-3" />
+                    <div key={preview} className="relative aspect-square overflow-hidden rounded-xl">
+                      <img src={preview} alt={`Nueva foto ${index + 1}`} className="h-full w-full object-cover" />
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="icon"
+                        className="absolute right-1 top-1 h-7 w-7 rounded-md"
+                        onClick={() => removeNewPhoto(index)}
+                      >
+                        <X className="h-3.5 w-3.5" />
                       </Button>
                     </div>
                   ))}
-                  <label className="flex aspect-square cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-border transition-colors hover:border-primary/50 hover:bg-primary/5">
-                    <ImageIcon className="mb-1 h-6 w-6 text-muted-foreground" />
-                    <span className="text-xs text-muted-foreground">Agregar</span>
-                    <input type="file" accept="image/*" multiple className="hidden" onChange={handleFileChange} />
-                  </label>
                 </div>
-              </CardContent>
-            </Card>
-
-            <Card className="surface-panel border-none">
-              <CardHeader className="pb-4">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <StickyNote className="h-4 w-4 text-primary" />
-                  Notas
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Textarea placeholder="Anecdotas, que se comio, quien aso..." value={editNotas} onChange={(e) => setEditNotas(e.target.value)} rows={3} className="resize-none rounded-lg" />
-              </CardContent>
-            </Card>
-          </div>
-        )}
-
-        {!isEditing && (
-          <>
-            {(asado.fotos ?? []).length > 0 && (
-              <Card className="surface-panel overflow-hidden border-none">
-                <CardContent className="p-3">
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {(asado.fotos ?? []).map((foto, fotoIndex) => (
-                      <button key={foto} type="button" onClick={() => openLightbox(fotoIndex)} className="relative aspect-square overflow-hidden rounded-lg focus:outline-none focus:ring-2 focus:ring-primary">
-                        <img src={foto || '/placeholder.svg'} alt={`Foto ${fotoIndex + 1} del asado #${asado.numero}`} className="h-full w-full object-cover transition-transform hover:scale-105" />
-                      </button>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Card className="surface-panel border-none">
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="rounded-xl bg-primary/10 p-2.5">
-                      <MapPin className="h-4 w-4 text-primary" />
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">Lugar</p>
-                      <p className="text-sm font-medium">{asado.lugar}</p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="surface-panel border-none">
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="rounded-xl bg-primary/10 p-2.5">
-                      <DollarSign className="h-4 w-4 text-primary" />
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">Gasto total</p>
-                      <p className="text-sm font-medium">{formatearMoneda(asado.montoTotal)}</p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="surface-panel border-none">
-                <CardHeader className="pb-3">
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <Users className="h-4 w-4 text-primary" />
-                    Asistentes ({asado.asistentes.length})
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="pt-0">
-                  <div className="flex flex-wrap gap-2">
-                    {asado.asistentes.map((nombre) => (
-                      <Badge key={nombre} variant="secondary" className="rounded-md text-xs font-normal">
-                        {nombre}
-                      </Badge>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
+              )}
+              <label
+                className={cn(
+                  'flex h-40 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-outline-variant/30 bg-surface-container-high transition-colors hover:border-primary/40 dark:h-44 dark:border-outline/30 dark:glass-panel'
+                )}
+              >
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-surface shadow-sm dark:h-14 dark:w-14 dark:bg-surface-container-high dark:shadow-[0_0_20px_rgba(249,115,22,0.1)]">
+                  <Camera className="h-8 w-8 text-primary dark:h-9 dark:w-9" />
+                </div>
+                <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant dark:text-[10px] dark:font-bold dark:tracking-[0.15em]">
+                  Subir fotos del fuego
+                </span>
+                <input type="file" accept="image/*" multiple className="hidden" onChange={handleFileChange} />
+              </label>
             </div>
 
-            {asado.notas && (
-              <Card className="surface-panel border-none">
-                <CardHeader className="pb-3">
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <StickyNote className="h-4 w-4 text-primary" />
-                    Notas
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="pt-0">
-                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{asado.notas}</p>
-                </CardContent>
-              </Card>
-            )}
+            <div className="space-y-5">
+              <div className="space-y-2">
+                <label htmlFor="edit-fecha" className="ml-1 text-[10px] font-bold uppercase tracking-[0.15em] text-on-surface-variant dark:tracking-[0.15em]">
+                  Fecha del Encuentro
+                </label>
+                <Input id="edit-fecha" type="date" value={editFecha} onChange={(e) => setEditFecha(e.target.value)} className={cn(fieldInputClass)} />
+              </div>
 
-            {asado.asistentes.length > 1 && (
-              <DivisoraGastos asadoId={asado.id} asistentes={asado.asistentes} />
-            )}
-          </>
+              <div className="space-y-2">
+                <label htmlFor="edit-lugar" className="ml-1 text-[10px] font-bold uppercase tracking-[0.15em] text-on-surface-variant">
+                  Lugar / Quincho
+                </label>
+                <div className="relative">
+                  <MapPin className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-outline-variant dark:text-primary/60" />
+                  <AutocompleteInput
+                    id="edit-lugar"
+                    placeholder="Ej: Casa de Juan"
+                    value={editLugar}
+                    onChange={setEditLugar}
+                    opciones={lugaresExistentes}
+                    className={cn(fieldInputClass, 'pl-12')}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="edit-monto" className="ml-1 text-[10px] font-bold uppercase tracking-[0.15em] text-on-surface-variant">
+                  Presupuesto estimado ($)
+                </label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-bold text-on-surface-variant dark:text-primary">
+                    $
+                  </span>
+                  <Input
+                    id="edit-monto"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={editMontoTotal}
+                    onChange={(e) => setEditMontoTotal(e.target.value)}
+                    className={cn(fieldInputClass, 'pl-8 font-headline text-lg font-semibold')}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-end justify-between px-1">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-on-surface-variant">Asistentes</p>
+                  <a href="#edit-notas-field" className="text-xs font-bold text-primary dark:text-[10px] dark:uppercase dark:tracking-wider">
+                    Ver notas
+                  </a>
+                </div>
+                <div className="hide-scrollbar flex scroll-mt-28 gap-3 overflow-x-auto pb-2">
+                  {editAsistentes.map((asistente) => {
+                    const filled = asistente.nombre.trim().length > 0
+                    const ini = inicialesAsistente(asistente.nombre)
+                    return (
+                      <div
+                        key={asistente.id}
+                        className={cn(
+                          'flex w-[132px] flex-shrink-0 flex-col items-center gap-2',
+                          !filled && 'opacity-60 dark:opacity-40'
+                        )}
+                      >
+                        <div className="relative">
+                          <div
+                            className={cn(
+                              'flex h-14 w-14 items-center justify-center rounded-full border-2 text-sm font-bold',
+                              filled
+                                ? 'border-primary bg-primary/20 text-primary'
+                                : 'border-transparent bg-surface-container text-on-surface-variant dark:glass-panel dark:border-transparent'
+                            )}
+                          >
+                            {ini.slice(0, 2)}
+                          </div>
+                          {filled && (
+                            <div className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-on-primary shadow-lg dark:shadow-lg">
+                              <Check className="h-3 w-3" strokeWidth={3} />
+                            </div>
+                          )}
+                        </div>
+                        <AutocompleteInput
+                          placeholder="Nombre"
+                          value={asistente.nombre}
+                          onChange={(v) => updateAsistenteNombre(asistente.id, v)}
+                          opciones={nombresExistentes}
+                          className="h-10 min-h-0 rounded-lg border-0 bg-surface-container-high px-2 text-center text-xs dark:glass-panel"
+                        />
+                        {editAsistentes.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeAsistente(asistente.id)}
+                            className="text-[10px] font-semibold text-destructive"
+                          >
+                            Quitar
+                          </button>
+                        )}
+                      </div>
+                    )
+                  })}
+                  <button
+                    type="button"
+                    onClick={addAsistente}
+                    className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full border-2 border-transparent bg-surface-container-high text-on-surface-variant transition-colors hover:border-primary/40 dark:border-2 dark:border-dashed dark:border-outline/40 dark:glass-panel dark:hover:border-primary/60"
+                    aria-label="Agregar asistente"
+                  >
+                    <Plus className="h-6 w-6 text-primary" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="edit-notas-field" className="ml-1 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.15em] text-on-surface-variant">
+                  <StickyNote className="h-3.5 w-3.5 text-primary" aria-hidden />
+                  Notas
+                </label>
+                <Textarea
+                  id="edit-notas-field"
+                  placeholder="Anécdotas, qué se comió, quién asó..."
+                  value={editNotas}
+                  onChange={(e) => setEditNotas(e.target.value)}
+                  rows={3}
+                  className="min-h-[96px] resize-none rounded-2xl border-0 bg-surface-container-high px-4 py-3 text-on-surface placeholder:text-on-surface-variant/50 focus-visible:ring-2 focus-visible:ring-primary/40 dark:glass-panel dark:text-[#e5e2e1]"
+                />
+              </div>
+            </div>
+
+            <div className="pointer-events-none fixed bottom-[96px] left-0 right-0 z-40 flex justify-center px-0 pb-[env(safe-area-inset-bottom)]">
+              <div className="pointer-events-auto flex w-full max-w-[390px] gap-4 border-t border-outline-variant/10 bg-surface/90 px-6 py-4 backdrop-blur-md dark:border-[#584237]/10 dark:bg-[#0e0e0e]/80 dark:py-5 dark:backdrop-blur-xl">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isSaving}
+                  onClick={cancelEdit}
+                  className="h-14 flex-1 rounded-2xl border-outline-variant/30 font-headline text-sm font-bold tracking-tight text-on-surface-variant transition-transform active:scale-95 dark:glass-panel dark:text-[#e5e2e1]"
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  variant="ghost"
+                  disabled={isSaving}
+                  className="signature-gradient h-14 flex-[1.5] gap-2 rounded-2xl font-headline text-sm font-bold tracking-tight text-on-primary shadow-[0_8px_24px_rgba(162,56,0,0.15)] transition-transform hover:bg-transparent hover:text-on-primary hover:opacity-95 active:scale-95 dark:font-extrabold dark:tracking-wide dark:shadow-[0_12px_24px_rgba(249,115,22,0.25)]"
+                >
+                  {isSaving ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Guardando...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-4 w-4" />
+                      <span className="dark:uppercase">Guardar cambios</span>
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          </form>
         )}
       </div>
-
-      {isEditing && (
-        <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-background/95 backdrop-blur-sm">
-          <div className="mx-auto flex max-w-2xl gap-3 px-4 py-3 sm:px-6">
-            <Button variant="outline" className="h-11 flex-1 rounded-xl" onClick={cancelEdit} disabled={isSaving}>
-              Cancelar
-            </Button>
-            <Button className="h-11 flex-1 gap-2 rounded-xl" onClick={handleSave} disabled={isSaving}>
-              {isSaving ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Guardando...
-                </>
-              ) : (
-                <>
-                  <Save className="h-4 w-4" />
-                  Guardar cambios
-                </>
-              )}
-            </Button>
-          </div>
-        </div>
-      )}
 
       {selectedPhotoIndex !== null && (
         <div

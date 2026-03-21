@@ -2,10 +2,22 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Beef, ChevronLeft, ChevronRight, Drumstick, Minus, Plus, Sandwich, Soup, Users } from 'lucide-react'
+import {
+  ArrowLeft,
+  Beef,
+  CheckCircle2,
+  ChevronRight,
+  Drumstick,
+  Flame,
+  Minus,
+  Plus,
+  Sandwich,
+  Soup,
+  Star,
+  Users,
+  UtensilsCrossed,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Progress } from '@/components/ui/progress'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import {
   calcularResultadoAsado,
@@ -18,39 +30,38 @@ import {
 } from '@/lib/asado-calculator'
 import { cn } from '@/lib/utils'
 
-const steps = [
-  '¿Cuántos comen?',
-  '¿Qué comemos?',
-  '¿Cómo comemos?',
-  'Resultado',
-] as const
+const steps = ['¿Cuántos comen?', '¿Qué comemos?', '¿Cómo comemos?', 'Resultado'] as const
 
-const peopleConfig: Record<
-  Persona,
-  { label: string; accent: string; icon: typeof Users }
-> = {
+const stepHeadlines = ['Sumá personas', 'Elegí cortes', 'Cómo servís', '¡Listo para el fuego!'] as const
+
+const peopleConfig: Record<Persona, { label: string; accent: string; icon: typeof Users }> = {
   hombres: { label: 'Hombres', accent: 'bg-primary/12 text-primary', icon: Users },
   mujeres: { label: 'Mujeres', accent: 'bg-chart-2/16 text-foreground', icon: Users },
   ninos: { label: 'Niños', accent: 'bg-chart-3/16 text-foreground', icon: Users },
 }
 
-const corteConfig: Record<
-  Corte,
-  { label: string; icon: typeof Beef }
-> = {
+const corteConfig: Record<Corte, { label: string; icon: typeof Beef }> = {
   achuras: { label: 'Achuras', icon: Drumstick },
   carne_con_hueso: { label: 'Carne con hueso', icon: Beef },
   carne_sin_hueso: { label: 'Carne sin hueso', icon: Beef },
   mixto: { label: 'Mixto', icon: Soup },
 }
 
-const estiloConfig: Record<
-  Estilo,
-  { label: string; icon: typeof Sandwich; hint: string }
-> = {
+const estiloConfig: Record<Estilo, { label: string; icon: typeof Sandwich; hint: string }> = {
   al_plato: { label: 'Al plato', icon: Soup, hint: 'Porciones servidas y ritmo tranquilo.' },
   al_corte: { label: 'Al corte', icon: Beef, hint: 'Se sirve desde la tabla, vuelta tras vuelta.' },
   al_pan: { label: 'Al pan', icon: Sandwich, hint: 'Formato sanguchero y bien informal.' },
+}
+
+const puntoCoccion: Record<Estilo, { label: string; barClass: string }> = {
+  al_plato: { label: 'A punto', barClass: 'w-3/4' },
+  al_corte: { label: 'Jugoso', barClass: 'w-3/5' },
+  al_pan: { label: 'Más cocido', barClass: 'w-4/5' },
+}
+
+function kgParts(gramos: number) {
+  const v = (gramos / 1000).toFixed(1)
+  return { value: v, unit: 'kg' }
 }
 
 export function AsadoCalculator() {
@@ -81,6 +92,7 @@ export function AsadoCalculator() {
     () => getSugerencias(selectedCuts, servingStyle),
     [selectedCuts, servingStyle]
   )
+
   const prefillHref = useMemo(() => {
     const params = new URLSearchParams({
       asistentesCount: String(totalPersonas),
@@ -108,260 +120,301 @@ export function AsadoCalculator() {
     }))
   }
 
+  const punto = puntoCoccion[servingStyle]
+
   return (
-    <div className="grid gap-5 lg:grid-cols-[1.05fr_0.95fr] lg:items-start">
-      <section className="space-y-5">
-        <Card className="surface-highlight border-none">
-          <CardHeader className="pb-4">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="section-kicker mb-2">Calculadora de asado</p>
-                <CardTitle className="text-2xl sm:text-3xl">{steps[currentStep]}</CardTitle>
-              </div>
-              <div className="rounded-full border border-primary/15 bg-background/80 px-3 py-1 text-sm font-medium text-muted-foreground">
-                Paso {currentStep + 1} de {steps.length}
-              </div>
+    <div className="flex flex-col gap-8">
+      {/* Progreso — referencia Stitch */}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-end justify-between">
+          <span className="text-xs font-bold uppercase tracking-widest text-on-surface-variant dark:font-medium dark:text-[10px] dark:tracking-[0.1em]">
+            Paso {currentStep + 1} de {steps.length}
+          </span>
+          <span className="font-headline text-lg font-black text-primary dark:font-extrabold dark:tracking-tight">
+            {stepHeadlines[currentStep]}
+          </span>
+        </div>
+        <div className="flex h-2 w-full gap-1 overflow-hidden rounded-full bg-surface-container dark:h-1.5">
+          {[0, 1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className={cn(
+                'h-full min-h-2 flex-1 rounded-full transition-colors',
+                i < currentStep && 'bg-primary-fixed-dim dark:bg-primary/40',
+                i === currentStep &&
+                  'bg-primary-fixed shadow-[0_0_8px_rgba(249,115,22,0.4)] dark:bg-primary dark:shadow-[0_0_8px_rgba(249,115,22,0.4)]',
+                i > currentStep && 'bg-surface-container dark:bg-surface-container'
+              )}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Pasos 0–2 */}
+      {currentStep < 3 && (
+        <section className="flex flex-col gap-6 rounded-xl bg-surface-container-lowest p-6 shadow-[0_8px_24px_rgba(162,56,0,0.06)] dark:border dark:border-outline-variant/10 dark:rounded-2xl dark:shadow-2xl">
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-ember-gradient text-on-primary shadow-lg shadow-primary/20 dark:rounded-2xl">
+              <UtensilsCrossed className="h-6 w-6" aria-hidden />
             </div>
-            <Progress value={((currentStep + 1) / steps.length) * 100} className="mt-4 h-2.5" />
-          </CardHeader>
-          <CardContent className="space-y-5">
-            {currentStep === 0 && (
-              <div className="space-y-4">
-                <p className="text-sm leading-6 text-muted-foreground">
-                  Ajustá cuántas personas vienen. El cálculo se arma en base al perfil de consumo de cada grupo.
-                </p>
-                <div className="space-y-3">
-                  {(Object.keys(peopleConfig) as Persona[]).map((persona) => {
-                    const config = peopleConfig[persona]
-                    const Icon = config.icon
+            <div>
+              <h2 className="font-headline text-xl font-extrabold tracking-tight text-on-surface">{steps[currentStep]}</h2>
+              <p className="text-sm font-medium text-on-surface-variant">
+                {currentStep === 0 && 'Ajustá cuántas personas vienen.'}
+                {currentStep === 1 && 'Elegí uno o varios tipos de corte.'}
+                {currentStep === 2 && 'Definí cómo van a comer.'}
+              </p>
+            </div>
+          </div>
 
-                    return (
-                      <div
-                        key={persona}
-                        className="surface-panel flex items-center justify-between gap-3 border-none px-4 py-4"
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className={cn('flex h-11 w-11 items-center justify-center rounded-2xl', config.accent)}>
-                            <Icon className="h-5 w-5" />
-                          </div>
-                          <div>
-                            <p className="text-base font-semibold">{config.label}</p>
-                            <p className="text-sm text-muted-foreground">Cantidad actual: {people[persona]}</p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon"
-                            className="h-11 w-11 rounded-full"
-                            onClick={() => updatePerson(persona, -1)}
-                            disabled={people[persona] === 0}
-                          >
-                            <Minus className="h-4 w-4" />
-                          </Button>
-                          <div className="flex h-11 min-w-12 items-center justify-center rounded-full bg-background px-3 text-base font-semibold">
-                            {people[persona]}
-                          </div>
-                          <Button
-                            type="button"
-                            size="icon"
-                            className="h-11 w-11 rounded-full"
-                            onClick={() => updatePerson(persona, 1)}
-                          >
-                            <Plus className="h-4 w-4" />
-                          </Button>
-                        </div>
+          {currentStep === 0 && (
+            <div className="space-y-3">
+              {(Object.keys(peopleConfig) as Persona[]).map((persona) => {
+                const config = peopleConfig[persona]
+                const Icon = config.icon
+
+                return (
+                  <div
+                    key={persona}
+                    className="flex items-center justify-between gap-3 rounded-xl bg-surface-container-low p-4 dark:border dark:border-outline-variant/5 dark:bg-surface-container"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl', config.accent)}>
+                        <Icon className="h-5 w-5" />
                       </div>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-
-            {currentStep === 1 && (
-              <div className="space-y-4">
-                <p className="text-sm leading-6 text-muted-foreground">
-                  Elegí uno o varios cortes. La calculadora suma los gramos recomendados por cada tipo seleccionado.
-                </p>
-                <ToggleGroup
-                  type="multiple"
-                  value={selectedCuts}
-                  onValueChange={(value) => setSelectedCuts(value as Corte[])}
-                  className="grid w-full gap-3"
-                >
-                  {(Object.keys(corteConfig) as Corte[]).map((corte) => {
-                    const Icon = corteConfig[corte].icon
-
-                    return (
-                      <ToggleGroupItem
-                        key={corte}
-                        value={corte}
-                        variant="outline"
-                        className="surface-panel h-auto justify-start gap-3 rounded-[24px] border px-4 py-4 text-left data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
-                      >
-                        <Icon className="h-5 w-5 shrink-0" />
-                        <span className="text-base font-medium">{corteConfig[corte].label}</span>
-                      </ToggleGroupItem>
-                    )
-                  })}
-                </ToggleGroup>
-              </div>
-            )}
-
-            {currentStep === 2 && (
-              <div className="space-y-4">
-                <p className="text-sm leading-6 text-muted-foreground">
-                  Definí cómo van a comer. Es una única elección para tener contexto rápido del formato de la juntada.
-                </p>
-                <ToggleGroup
-                  type="single"
-                  value={servingStyle}
-                  onValueChange={(value) => {
-                    if (value) setServingStyle(value as Estilo)
-                  }}
-                  className="grid w-full gap-3"
-                >
-                  {(Object.keys(estiloConfig) as Estilo[]).map((estilo) => {
-                    const Icon = estiloConfig[estilo].icon
-
-                    return (
-                      <ToggleGroupItem
-                        key={estilo}
-                        value={estilo}
-                        variant="outline"
-                        className="surface-panel h-auto justify-start gap-3 rounded-[24px] border px-4 py-4 text-left data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
-                      >
-                        <Icon className="h-5 w-5 shrink-0" />
-                        <div className="min-w-0">
-                          <p className="text-base font-medium">{estiloConfig[estilo].label}</p>
-                          <p className="text-sm opacity-80">{estiloConfig[estilo].hint}</p>
-                        </div>
-                      </ToggleGroupItem>
-                    )
-                  })}
-                </ToggleGroup>
-              </div>
-            )}
-
-            {currentStep === 3 && (
-              <div className="space-y-4">
-                <div className="rounded-[24px] border border-primary/15 bg-background/75 px-4 py-4">
-                  <p className="section-kicker mb-2">Resultado</p>
-                  <p className="text-sm leading-6 text-muted-foreground">
-                    Estimación lista para {totalPersonas} {totalPersonas === 1 ? 'persona' : 'personas'}, formato {estiloConfig[servingStyle].label.toLowerCase()}.
-                  </p>
-                </div>
-
-                <div className="space-y-3">
-                  {resultados.cortes.map((item) => (
-                    <div key={item.corte} className="surface-panel border-none px-4 py-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-base font-medium">{item.label}</span>
-                        <span className="text-lg font-semibold text-primary">{toKg(item.gramos)}</span>
+                      <div>
+                        <p className="font-bold text-on-surface dark:font-semibold dark:text-on-surface/90">{config.label}</p>
+                        <p className="text-sm text-on-surface-variant">{people[persona]} personas</p>
                       </div>
                     </div>
-                  ))}
-                </div>
-
-                <div className="surface-highlight px-4 py-5">
-                  <p className="section-kicker mb-2">Total general</p>
-                  <p className="premium-number text-3xl font-semibold">{toKg(resultados.totalGramos)}</p>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    Total: {toKg(resultados.totalGramos)} para {totalPersonas} {totalPersonas === 1 ? 'persona' : 'personas'}.
-                  </p>
-                </div>
-
-                {sugerencias.length > 0 && (
-                  <div className="surface-panel border-none px-4 py-5">
-                    <p className="section-kicker mb-2">Te sugerimos</p>
-                    <p className="mb-4 text-sm leading-6 text-muted-foreground">
-                      Para este asado te recomendamos arrancar por estos cortes:
-                    </p>
-                    <div className="mb-4 rounded-[20px] bg-muted/60 px-4 py-3 text-sm leading-6 text-muted-foreground">
-                      {contextoSugerencias[servingStyle]}
-                    </div>
-                    <div className="flex flex-wrap gap-2.5">
-                      {sugerencias.map((sugerencia) => (
-                        <div
-                          key={sugerencia}
-                          className="rounded-full border border-primary/15 bg-primary/10 px-3 py-2 text-sm font-medium text-foreground"
-                        >
-                          {sugerencia}
-                        </div>
-                      ))}
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="h-11 w-11 rounded-full border-outline-variant/30"
+                        onClick={() => updatePerson(persona, -1)}
+                        disabled={people[persona] === 0}
+                      >
+                        <Minus className="h-4 w-4" />
+                      </Button>
+                      <div className="flex h-11 min-w-11 items-center justify-center rounded-full bg-surface px-3 text-base font-bold text-on-surface dark:bg-surface-container-high">
+                        {people[persona]}
+                      </div>
+                      <Button type="button" size="icon" className="h-11 w-11 rounded-full bg-ember-gradient text-on-primary" onClick={() => updatePerson(persona, 1)}>
+                        <Plus className="h-4 w-4" />
+                      </Button>
                     </div>
                   </div>
-                )}
+                )
+              })}
+            </div>
+          )}
 
-                <div className="surface-panel border-none px-4 py-5">
-                  <p className="section-kicker mb-2">Siguiente paso</p>
-                  <p className="mb-4 text-sm leading-6 text-muted-foreground">
-                    Si ya te cierra esta compra, llevate el contexto al alta del asado para no volver a cargarlo de cero.
-                  </p>
-                  <Link href={prefillHref}>
-                    <Button className="h-12 rounded-full px-5">
-                      Usar este cálculo en un nuevo asado
-                    </Button>
-                  </Link>
-                </div>
+          {currentStep === 1 && (
+            <ToggleGroup
+              type="multiple"
+              value={selectedCuts}
+              onValueChange={(value) => setSelectedCuts(value as Corte[])}
+              className="grid w-full gap-3"
+            >
+              {(Object.keys(corteConfig) as Corte[]).map((corte) => {
+                const Icon = corteConfig[corte].icon
+
+                return (
+                  <ToggleGroupItem
+                    key={corte}
+                    value={corte}
+                    variant="outline"
+                    className="h-auto min-h-[56px] justify-start gap-3 rounded-xl border border-outline-variant/30 bg-surface-container-low px-4 py-4 text-left data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary dark:border-outline-variant/10 dark:bg-surface-container dark:data-[state=on]:bg-primary/15"
+                  >
+                    <Icon className="h-5 w-5 shrink-0 text-primary" />
+                    <span className="font-bold text-on-surface dark:font-semibold">{corteConfig[corte].label}</span>
+                  </ToggleGroupItem>
+                )
+              })}
+            </ToggleGroup>
+          )}
+
+          {currentStep === 2 && (
+            <ToggleGroup
+              type="single"
+              value={servingStyle}
+              onValueChange={(value) => {
+                if (value) setServingStyle(value as Estilo)
+              }}
+              className="grid w-full gap-3"
+            >
+              {(Object.keys(estiloConfig) as Estilo[]).map((estilo) => {
+                const Icon = estiloConfig[estilo].icon
+
+                return (
+                  <ToggleGroupItem
+                    key={estilo}
+                    value={estilo}
+                    variant="outline"
+                    className="h-auto min-h-[72px] justify-start gap-3 rounded-xl border border-outline-variant/30 bg-surface-container-low px-4 py-4 text-left data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary dark:border-outline-variant/10 dark:bg-surface-container dark:data-[state=on]:bg-primary/15"
+                  >
+                    <Icon className="h-5 w-5 shrink-0 text-primary" />
+                    <div className="min-w-0">
+                      <p className="font-bold text-on-surface dark:font-semibold">{estiloConfig[estilo].label}</p>
+                      <p className="text-sm text-on-surface-variant">{estiloConfig[estilo].hint}</p>
+                    </div>
+                  </ToggleGroupItem>
+                )
+              })}
+            </ToggleGroup>
+          )}
+        </section>
+      )}
+
+      {/* Paso resultado */}
+      {currentStep === 3 && (
+        <>
+          <section className="flex flex-col gap-6 rounded-xl bg-surface-container-lowest p-6 shadow-[0_8px_24px_rgba(162,56,0,0.06)] dark:border dark:border-outline-variant/10 dark:rounded-2xl dark:shadow-2xl">
+            <div className="flex items-center gap-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-ember-gradient text-on-primary shadow-lg shadow-primary/20 dark:rounded-2xl">
+                <UtensilsCrossed className="h-6 w-6" aria-hidden />
               </div>
-            )}
-          </CardContent>
-        </Card>
+              <div>
+                <h2 className="font-headline text-xl font-extrabold tracking-tight text-on-surface">Tu Compra Ideal</h2>
+                <p className="text-sm font-medium text-on-surface-variant">
+                  Calculado para {totalPersonas} {totalPersonas === 1 ? 'persona' : 'personas'}
+                </p>
+              </div>
+            </div>
 
-        <div className="flex items-center gap-3">
+            <div className="space-y-3 dark:space-y-3">
+              {resultados.cortes.map((item) => {
+                const Icon = corteConfig[item.corte].icon
+                const parts = kgParts(item.gramos)
+
+                return (
+                  <div
+                    key={item.corte}
+                    className="flex items-center justify-between rounded-xl bg-surface-container-low p-4 dark:border dark:border-outline-variant/5 dark:bg-surface-container"
+                  >
+                    <div className="flex items-center gap-3">
+                      <Icon className="h-5 w-5 shrink-0 text-primary dark:text-primary/80" />
+                      <span className="font-bold text-on-surface dark:font-semibold dark:text-on-surface/90">{item.label}</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="font-black text-lg text-primary dark:text-xl dark:font-bold">{parts.value}</span>
+                      <span className="ml-1 text-xs font-bold uppercase tracking-widest text-on-surface-variant dark:text-[10px]">
+                        {parts.unit}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            <div className="border-t border-outline-variant/15 pt-4 dark:border-outline-variant/20">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-widest text-on-surface-variant dark:text-[10px]">
+                  Punto de cocción sugerido
+                </span>
+                <span className="text-xs font-bold text-primary dark:text-[10px] dark:uppercase dark:tracking-widest">{punto.label}</span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container dark:h-1">
+                <div
+                  className={cn(
+                    'h-full rounded-full bg-ember-gradient shadow-[0_0_8px_rgba(249,115,22,0.4)] dark:shadow-[0_0_8px_rgba(249,115,22,0.4)]',
+                    punto.barClass
+                  )}
+                />
+              </div>
+            </div>
+          </section>
+
+          {sugerencias.length > 0 && (
+            <section className="flex flex-col gap-4">
+              <h3 className="flex items-center gap-2 font-headline text-lg font-extrabold text-on-surface">
+                <Star className="h-5 w-5 fill-primary/90 text-primary" aria-hidden />
+                Te sugerimos
+              </h3>
+              <p className="text-sm leading-relaxed text-on-surface-variant">{contextoSugerencias[servingStyle]}</p>
+              <div className="grid grid-cols-2 gap-3">
+                {sugerencias.slice(0, 2).map((sugerencia, index) => (
+                  <div
+                    key={sugerencia}
+                    className="flex flex-col gap-3 rounded-xl bg-surface-container p-4 dark:border dark:border-outline-variant/5"
+                  >
+                    <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-surface-container-high">
+                      {index === 0 ? (
+                        <Flame className="h-10 w-10 text-on-surface-variant" />
+                      ) : (
+                        <Beef className="h-10 w-10 text-on-surface-variant" />
+                      )}
+                    </div>
+                    <div>
+                      <span
+                        className={cn(
+                          'mb-1 inline-block rounded-md px-2 py-0.5 text-[10px] font-bold uppercase',
+                          index === 0
+                            ? 'bg-tertiary-container text-on-tertiary-container'
+                            : 'bg-secondary-container text-on-secondary-container'
+                        )}
+                      >
+                        {index === 0 ? 'Especial' : 'Entrada'}
+                      </span>
+                      <p className="text-sm font-bold leading-tight text-on-surface">{sugerencia}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <div className="flex flex-col gap-3">
+            <Button
+              asChild
+              variant="ghost"
+              className="h-14 w-full rounded-xl border-0 bg-ember-gradient font-headline text-lg font-extrabold text-on-primary shadow-lg shadow-primary/20 transition-all hover:bg-transparent hover:text-on-primary active:scale-[0.97] dark:rounded-2xl dark:shadow-xl"
+            >
+              <Link href={prefillHref} className="flex items-center justify-center gap-2">
+                Finalizar
+                <CheckCircle2 className="h-5 w-5" strokeWidth={2.25} />
+              </Link>
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-14 w-full rounded-xl font-bold text-primary transition-all hover:bg-surface-container active:scale-[0.97] dark:border dark:border-outline-variant/20 dark:bg-surface-container-low dark:font-bold dark:text-on-surface-variant dark:hover:bg-surface-container dark:rounded-2xl"
+              onClick={() => setCurrentStep(2)}
+            >
+              <ArrowLeft className="mr-2 h-5 w-5" />
+              Anterior
+            </Button>
+          </div>
+        </>
+      )}
+
+      {/* Navegación pasos 0–2 */}
+      {currentStep < 3 && (
+        <div className="flex gap-3">
           <Button
             type="button"
             variant="outline"
-            className="h-12 flex-1 rounded-full"
+            className="h-14 flex-1 rounded-xl border-outline-variant/30 font-bold text-on-surface-variant dark:border-outline-variant/20 dark:bg-surface-container-low dark:text-on-surface-variant"
             onClick={() => setCurrentStep((step) => Math.max(0, step - 1))}
             disabled={currentStep === 0}
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ArrowLeft className="mr-2 h-4 w-4" />
             Anterior
           </Button>
           <Button
             type="button"
-            className="h-12 flex-1 rounded-full"
-            onClick={() => setCurrentStep((step) => Math.min(steps.length - 1, step + 1))}
             disabled={currentStep === steps.length - 1 || !canGoNext}
+            className="h-14 flex-1 rounded-xl bg-ember-gradient font-headline font-bold text-on-primary shadow-lg shadow-primary/20 hover:opacity-95 dark:rounded-2xl"
+            onClick={() => setCurrentStep((step) => Math.min(steps.length - 1, step + 1))}
           >
             Siguiente
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="ml-2 h-4 w-4" />
           </Button>
         </div>
-      </section>
+      )}
 
-      <aside className="space-y-4 lg:sticky lg:top-24">
-        <Card className="surface-panel border-none">
-          <CardHeader className="pb-4">
-            <CardTitle className="text-lg">Resumen rapido</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <div className="rounded-[22px] bg-muted/60 px-4 py-4">
-              <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Personas</p>
-              <p className="mt-2 font-semibold">{totalPersonas}</p>
-            </div>
-            <div className="rounded-[22px] bg-muted/60 px-4 py-4">
-              <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Cortes elegidos</p>
-              <p className="mt-2 font-semibold">
-                {selectedCuts.length > 0
-                  ? selectedCuts.map((corte) => corteConfig[corte].label).join(', ')
-                  : 'Todavia sin cortes'}
-              </p>
-            </div>
-            <div className="rounded-[22px] bg-muted/60 px-4 py-4">
-              <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Estilo</p>
-              <p className="mt-2 font-semibold">{estiloConfig[servingStyle].label}</p>
-            </div>
-            <div className="rounded-[22px] bg-muted/60 px-4 py-4">
-              <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Total estimado</p>
-              <p className="mt-2 text-xl font-semibold text-primary">{toKg(resultados.totalGramos)}</p>
-            </div>
-          </CardContent>
-        </Card>
-      </aside>
     </div>
   )
 }

@@ -12,11 +12,6 @@ export default async function DivisoraPage() {
 
   return (
     <PageShell>
-      <section className="mb-6">
-        <div className="premium-chip mb-3">Herramienta standalone</div>
-        <h1 className="premium-number text-3xl sm:text-4xl">Divisora</h1>
-      </section>
-
       <StandaloneDivisora
         initialNombresSugeridos={initialNombresSugeridos}
         initialContactos={initialContactos}

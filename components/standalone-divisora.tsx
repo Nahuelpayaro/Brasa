@@ -1,25 +1,32 @@
 'use client'
 
 import { startTransition, useCallback, useEffect, useMemo, useState } from 'react'
+import { formatDistanceToNow } from 'date-fns'
+import { es } from 'date-fns/locale'
 import {
   ArrowRight,
+  Beer,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Copy,
-  Eye,
+  IceCream,
+  Link2,
   MessageCircle,
+  Pizza,
   Plus,
+  PlusCircle,
   ReceiptText,
   Save,
-  Sparkles,
+  Share2,
+  SlidersHorizontal,
+  UserPlus,
+  UtensilsCrossed,
 } from 'lucide-react'
 import { AutocompleteInput } from '@/components/autocomplete-input'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Progress } from '@/components/ui/progress'
 import {
   Select,
   SelectContent,
@@ -300,101 +307,164 @@ export function StandaloneDivisora({
     }
   }
 
+  const divisionRowIcons = [Beer, IceCream, Pizza, UtensilsCrossed] as const
+
   if (mode === 'welcome') {
     return (
-      <div className="space-y-5">
-        <section className="surface-highlight relative overflow-hidden px-5 py-6 sm:px-6">
-          <div className="absolute right-0 top-0 h-24 w-24 rounded-full bg-primary/10 blur-3xl" />
-          <div className="premium-chip mb-4">
-            <Sparkles className="h-3.5 w-3.5" />
-            Gastos del grupo
-          </div>
-          <h1 className="premium-number text-4xl sm:text-5xl">¿Qué rompimos?</h1>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
-            Armá una división nueva, resolvé quién le debe a quién y dejá todo listo para cobrar sin dramas.
-          </p>
-          <Button className="mt-6 h-12 rounded-full px-5" onClick={startNewDivision}>
-            Nueva división
-          </Button>
-        </section>
+      <div className="space-y-8">
+        <div className="space-y-2">
+          <h1 className="font-headline text-4xl font-extrabold tracking-tighter text-on-surface">¿Qué rompimos?</h1>
+          <p className="text-lg text-on-surface-variant">Cuentas claras, amistades... bueno, ponele.</p>
+        </div>
 
-        <section className="space-y-3">
+        <button
+          type="button"
+          onClick={startNewDivision}
+          className="signature-gradient flex w-full items-center justify-between gap-4 rounded-2xl p-6 text-left shadow-[0_8px_24px_rgba(162,56,0,0.15)] transition-all duration-200 active:scale-95 dark:shadow-[0_8px_32px_rgba(249,115,22,0.15)]"
+        >
           <div>
-            <p className="section-kicker mb-2">Historial</p>
-            <h2 className="text-2xl">Divisiones guardadas</h2>
+            <span className="font-headline block text-xl font-bold text-on-primary dark:text-white">Nueva división</span>
+            <span className="text-sm text-on-primary/80 dark:text-white/80">Empezá a cargar gastos de cero</span>
+          </div>
+          <div className="rounded-xl bg-white/20 p-3 backdrop-blur-sm">
+            <PlusCircle className="h-8 w-8 text-on-primary dark:text-white" strokeWidth={2} />
+          </div>
+        </button>
+
+        <div className="space-y-4 rounded-2xl bg-surface-container-low p-5 dark:border dark:border-outline-variant/20 dark:bg-transparent dark:glass-card">
+          <div className="flex items-center justify-between">
+            <div className="flex flex-1 flex-col items-center gap-2">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-container dark:bg-primary/20 dark:ring-1 dark:ring-primary/30">
+                <UserPlus className="h-5 w-5 text-on-primary-container dark:text-primary" />
+              </div>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant dark:text-[9px] dark:tracking-[0.15em] dark:text-primary">
+                Participantes
+              </span>
+            </div>
+            <div className="mb-6 h-[2px] flex-1 bg-outline-variant/30 dark:mb-6 dark:h-px dark:bg-outline/30" />
+            <div className="flex flex-1 flex-col items-center gap-2 opacity-50 dark:opacity-40">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-container-highest dark:bg-surface-variant">
+                <SlidersHorizontal className="h-5 w-5 text-on-surface-variant" />
+              </div>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant dark:text-[9px] dark:tracking-[0.15em]">
+                Resultados
+              </span>
+            </div>
+            <div className="mb-6 h-[2px] flex-1 bg-outline-variant/30 dark:mb-6 dark:h-px dark:bg-outline/30" />
+            <div className="flex flex-1 flex-col items-center gap-2 opacity-50 dark:opacity-40">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-container-highest dark:bg-surface-variant">
+                <Share2 className="h-5 w-5 text-on-surface-variant" />
+              </div>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant dark:text-[9px] dark:tracking-[0.15em]">
+                WhatsApp
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <section className="space-y-4">
+          <div className="flex items-center justify-between px-1">
+            <h2 className="font-headline text-xl font-bold text-on-surface dark:text-lg">Rupturas anteriores</h2>
+            <span className="rounded-full bg-primary-container/20 px-3 py-1 text-xs font-bold text-primary dark:border dark:border-primary/20 dark:bg-primary/10 dark:text-[10px] dark:font-extrabold dark:uppercase dark:tracking-wider">
+              Historial
+            </span>
           </div>
 
           {divisiones.length === 0 ? (
-            <div className="surface-panel px-4 py-8 text-center text-sm text-muted-foreground">
+            <div className="rounded-2xl bg-surface-container-low px-4 py-8 text-center text-sm text-on-surface-variant dark:glass-card">
               Todavía no hay divisiones guardadas.
             </div>
           ) : (
             <div className="space-y-3">
-              {divisiones.map((division) => (
-                <div key={division.id} className="surface-panel px-4 py-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-base font-semibold">{division.nombre}</p>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {formatearFecha(division.createdAt.slice(0, 10), {
-                          day: 'numeric',
-                          month: 'long',
-                          year: 'numeric',
-                        })}
-                      </p>
-                    </div>
-                    <div className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-                      {formatearMoneda(division.total)}
+              {divisiones.map((division, index) => {
+                const RowIcon = divisionRowIcons[index % divisionRowIcons.length]
+                return (
+                  <div
+                    key={division.id}
+                    className="rounded-2xl bg-surface-container-lowest dark:glass-card"
+                  >
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-4 p-4 text-left transition-transform active:scale-[0.98]"
+                      onClick={() => openSavedDivision(division)}
+                    >
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-orange-100 dark:border dark:border-primary/20 dark:bg-primary/10">
+                        <RowIcon className="h-6 w-6 text-orange-600 dark:text-primary" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="truncate font-bold text-on-surface">{division.nombre}</h3>
+                        <p className="text-xs text-on-surface-variant dark:text-[11px] dark:uppercase dark:tracking-wide">
+                          {formatDistanceToNow(new Date(division.createdAt), { addSuffix: true, locale: es })} •{' '}
+                          {division.participantes.length}{' '}
+                          {division.participantes.length === 1 ? 'persona' : 'personas'}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="font-bold text-primary dark:text-on-surface">{formatearMoneda(division.total)}</p>
+                        <span className="mt-1 inline-block rounded bg-[#dcfce7] px-2 py-0.5 text-[10px] font-bold uppercase text-green-700 dark:bg-emerald-400/10 dark:text-emerald-400 dark:ring-1 dark:ring-emerald-400/20">
+                          Guardada
+                        </span>
+                      </div>
+                    </button>
+                    <div className="flex gap-2 border-t border-outline-variant/10 px-4 pb-3 pt-2 dark:border-outline/10">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 rounded-full text-xs text-on-surface-variant"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          duplicateDivision(division)
+                        }}
+                      >
+                        <Copy className="mr-1 h-3.5 w-3.5" />
+                        Duplicar
+                      </Button>
                     </div>
                   </div>
-                  <p className="mt-3 text-sm text-muted-foreground">
-                    {division.participantes.length} participantes
-                  </p>
-                  <Button
-                    variant="outline"
-                    className="mt-4 h-10 rounded-full"
-                    onClick={() => openSavedDivision(division)}
-                  >
-                    <Eye className="h-4 w-4" />
-                    Ver división
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    className="mt-2 h-10 rounded-full"
-                    onClick={() => duplicateDivision(division)}
-                  >
-                    <Copy className="h-4 w-4" />
-                    Duplicar como nueva
-                  </Button>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </section>
+
+        <div className="border-t border-outline-variant/10 pt-4 text-center dark:border-outline/10">
+          <button
+            type="button"
+            onClick={startNewDivision}
+            className="inline-flex items-center gap-2 text-sm font-medium text-stitch-secondary dark:text-xs dark:font-bold dark:uppercase dark:tracking-widest dark:text-primary"
+          >
+            <Link2 className="h-4 w-4" />
+            ¿Querés vincular esto a un asado existente?
+          </button>
+        </div>
       </div>
     )
   }
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[1.05fr_0.95fr] lg:items-start">
+    <div className="space-y-6">
       <section className="space-y-5">
-        <Card className="surface-highlight border-none">
-          <CardHeader className="pb-4">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="section-kicker mb-2">
-                  {isViewingSavedDivision ? 'Division guardada' : 'Divisora standalone'}
-                </p>
-                <CardTitle className="text-2xl sm:text-3xl">{steps[currentStep]}</CardTitle>
-              </div>
-              <div className="rounded-full border border-primary/15 bg-background/80 px-3 py-1 text-sm font-medium text-muted-foreground">
-                Paso {currentStep + 1} de {steps.length}
-              </div>
+        <div className="rounded-2xl bg-surface-container-lowest p-5 shadow-[0_8px_24px_rgba(162,56,0,0.06)] dark:border dark:border-outline-variant/10 dark:shadow-2xl">
+          <div className="mb-5 flex items-start justify-between gap-3">
+            <div>
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
+                {isViewingSavedDivision ? 'División guardada' : 'Divisora'}
+              </p>
+              <h2 className="font-headline text-2xl font-extrabold text-on-surface sm:text-3xl">{steps[currentStep]}</h2>
             </div>
-            <Progress value={((currentStep + 1) / steps.length) * 100} className="mt-4 h-2.5" />
-          </CardHeader>
+            <div className="shrink-0 rounded-full border border-primary/15 bg-surface-container-low px-3 py-1 text-xs font-semibold text-on-surface-variant dark:bg-white/10">
+              Paso {currentStep + 1} de {steps.length}
+            </div>
+          </div>
+          <div className="mb-6 h-2 w-full overflow-hidden rounded-full bg-surface-container">
+            <div
+              className="h-full rounded-full bg-primary transition-all"
+              style={{ width: `${((currentStep + 1) / steps.length) * 100}%` }}
+            />
+          </div>
 
-          <CardContent className="space-y-5">
+          <div className="space-y-5">
             {isViewingSavedDivision && activeDivision && (
               <div className="rounded-[24px] border border-primary/15 bg-background/75 px-4 py-4">
                 <p className="section-kicker mb-2">Historial</p>
@@ -667,14 +737,14 @@ export function StandaloneDivisora({
                 </Button>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
         <div className="flex items-center gap-3">
           <Button
             type="button"
             variant="outline"
-            className="h-12 flex-1 rounded-full"
+            className="h-14 flex-1 rounded-xl border-outline-variant/30 dark:border-outline-variant/20 dark:bg-surface-container-low"
             onClick={() => {
               if (currentStep === 0) {
                 setMode('welcome')
@@ -690,7 +760,7 @@ export function StandaloneDivisora({
           {currentStep !== 1 && currentStep < 3 && (
             <Button
               type="button"
-              className="h-12 flex-1 rounded-full"
+              className="h-14 flex-1 rounded-xl bg-ember-gradient font-headline font-bold text-on-primary shadow-lg shadow-primary/20 hover:opacity-95"
               onClick={() => setCurrentStep((step) => Math.min(3, step + 1))}
               disabled={!canContinue}
             >
@@ -700,46 +770,6 @@ export function StandaloneDivisora({
           )}
         </div>
       </section>
-
-      <aside className="space-y-4 lg:sticky lg:top-24">
-        <Card className="surface-panel border-none">
-          <CardHeader className="pb-4">
-            <CardTitle className="text-lg">Resumen rápido</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            {activeDivision && (
-              <div className="rounded-[22px] bg-muted/60 px-4 py-4">
-                <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Division</p>
-                <p className="mt-2 font-semibold">{activeDivision.nombre}</p>
-              </div>
-            )}
-            <div className="rounded-[22px] bg-muted/60 px-4 py-4">
-              <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Participantes</p>
-              <p className="mt-2 font-semibold">{participantesNormalizados.length}</p>
-            </div>
-            <div className="rounded-[22px] bg-muted/60 px-4 py-4">
-              <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Total</p>
-              <p className="mt-2 text-xl font-semibold text-primary">{formatearMoneda(total)}</p>
-            </div>
-            <div className="rounded-[22px] bg-muted/60 px-4 py-4">
-              <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Movimientos</p>
-              <p className="mt-2 font-semibold">{deudas.length}</p>
-            </div>
-            <div className="rounded-[22px] bg-muted/60 px-4 py-4">
-              <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Estado</p>
-              <p className="mt-2 font-semibold">
-                {isViewingSavedDivision
-                  ? 'Historial'
-                  : hasSavedDivision
-                    ? 'Guardada'
-                    : currentStep < 2
-                      ? 'En edición'
-                      : 'Lista para compartir'}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-      </aside>
     </div>
   )
 }

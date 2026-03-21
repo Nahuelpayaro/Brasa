@@ -4,15 +4,13 @@ import { startTransition, useState, useCallback, useEffect, useMemo } from 'reac
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { X, Plus, Loader2, ImageIcon, Save, CalendarDays, MapPin, Users, StickyNote, ReceiptText } from 'lucide-react'
+import { Camera, Check, Loader2, MapPin, Plus, StickyNote, X } from 'lucide-react'
 import { saveAsado, getNextNumero, getNombresAsistentes, getLugaresAsados } from '@/lib/asados-store'
 import { AutocompleteInput } from '@/components/autocomplete-input'
 import type { Asado } from '@/lib/types'
 import { MAX_UPLOAD_FILES, uploadPhotos } from '@/lib/upload-client'
-import { formatearFecha, formatearMoneda, getErrorMessage } from '@/lib/utils'
+import { cn, getErrorMessage } from '@/lib/utils'
 import { toast } from 'sonner'
 import { asadoSchema, limpiarAsistentes } from '@/lib/asado-validation'
 
@@ -20,6 +18,22 @@ interface AsistenteEntry {
   id: string
   nombre: string
 }
+
+function iniciales(nombre: string): string {
+  const t = nombre.trim()
+  if (!t) return '?'
+  const parts = t.split(/\s+/).filter(Boolean)
+  if (parts.length >= 2) {
+    const a = parts[0][0] ?? ''
+    const b = parts[1][0] ?? ''
+    return `${a}${b}`.toUpperCase()
+  }
+  if (parts[0].length >= 2) return parts[0].slice(0, 2).toUpperCase()
+  return parts[0].toUpperCase()
+}
+
+const fieldInputClass =
+  'h-14 w-full rounded-xl border-0 bg-surface-container-high px-4 text-base text-on-surface shadow-none ring-0 placeholder:text-on-surface-variant/50 focus-visible:ring-2 focus-visible:ring-primary/40 dark:rounded-2xl dark:text-[#e5e2e1] dark:placeholder:text-on-surface-variant/40 dark:[color-scheme:dark]'
 
 export function AsadoForm({
   initialAsistentesCount = 1,
@@ -52,7 +66,6 @@ export function AsadoForm({
   )
 
   const montoNumerico = Number.parseFloat(montoTotal)
-  const montoValido = Number.isFinite(montoNumerico) ? montoNumerico : 0
 
   const addAsistente = () => {
     setAsistentes((prev) => [...prev, { id: crypto.randomUUID(), nombre: '' }])
@@ -77,25 +90,28 @@ export function AsadoForm({
       .catch(() => {})
   }, [])
 
-  const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || [])
-    const totalPhotos = fotos.length + files.length
+  const handleFileChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const files = Array.from(e.target.files || [])
+      const totalPhotos = fotos.length + files.length
 
-    if (totalPhotos > MAX_UPLOAD_FILES) {
-      toast.error(`Podés cargar hasta ${MAX_UPLOAD_FILES} fotos por asado`)
-      return
-    }
-
-    setFotos((prev) => [...prev, ...files])
-
-    files.forEach((file) => {
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setFotoPreviews((prev) => [...prev, reader.result as string])
+      if (totalPhotos > MAX_UPLOAD_FILES) {
+        toast.error(`Podés cargar hasta ${MAX_UPLOAD_FILES} fotos por asado`)
+        return
       }
-      reader.readAsDataURL(file)
-    })
-  }, [fotos.length])
+
+      setFotos((prev) => [...prev, ...files])
+
+      files.forEach((file) => {
+        const reader = new FileReader()
+        reader.onloadend = () => {
+          setFotoPreviews((prev) => [...prev, reader.result as string])
+        }
+        reader.readAsDataURL(file)
+      })
+    },
+    [fotos.length]
+  )
 
   const removePhoto = (index: number) => {
     setFotos((prev) => prev.filter((_, i) => i !== index))
@@ -115,8 +131,8 @@ export function AsadoForm({
 
     if (!validacion.success) {
       const nuevosErrores: Record<string, string> = {}
-      validacion.error.errors.forEach((e) => {
-        if (e.path[0]) nuevosErrores[String(e.path[0])] = e.message
+      validacion.error.errors.forEach((err) => {
+        if (err.path[0]) nuevosErrores[String(err.path[0])] = err.message
       })
       setErrores(nuevosErrores)
       return
@@ -155,257 +171,228 @@ export function AsadoForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-5 pb-24 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
-      <div className="space-y-5">
-      <Card className="surface-highlight border-none">
-        <CardHeader className="pb-4">
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <ReceiptText className="h-4 w-4 text-primary" />
-            Datos del asado
-          </CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Primero cargá la fecha, el lugar y lo que costó el asado en sí.
-          </p>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="fecha" className="text-sm flex items-center gap-2">
-                <CalendarDays className="h-4 w-4 text-primary" />
-                Fecha
-              </Label>
-              <Input
-                id="fecha"
-                type="date"
-                value={fecha}
-                onChange={(e) => setFecha(e.target.value)}
-                required
-                className="rounded-lg"
-              />
-              {errores.fecha && <p className="text-xs text-destructive">{errores.fecha}</p>}
+    <form onSubmit={handleSubmit} className="space-y-8 pb-8">
+      <section className="space-y-1">
+        <h2 className="font-headline text-3xl font-extrabold tracking-tight text-on-surface">Nuevo Asado</h2>
+        <p className="text-sm text-on-surface-variant">Organiza el ritual del fuego.</p>
+      </section>
+
+      <div className="space-y-6">
+        {/* Fotos — referencia Stitch */}
+        <div className="space-y-3">
+          {fotoPreviews.length > 0 && (
+            <div className="grid grid-cols-3 gap-2">
+              {fotoPreviews.map((preview, index) => (
+                <div key={preview} className="relative aspect-square overflow-hidden rounded-xl">
+                  <img
+                    src={preview || '/placeholder.svg'}
+                    alt={`Preview ${index + 1}`}
+                    className="h-full w-full object-cover"
+                  />
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="icon"
+                    className="absolute right-1 top-1 h-7 w-7 rounded-md"
+                    onClick={() => removePhoto(index)}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              ))}
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="lugar" className="text-sm flex items-center gap-2">
-                <MapPin className="h-4 w-4 text-primary" />
-                Lugar
-              </Label>
+          )}
+          <label
+            className={cn(
+              'flex h-40 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-outline-variant/30 bg-surface-container-high transition-colors hover:border-primary/40 dark:h-44 dark:border-outline/30 dark:glass-panel'
+            )}
+          >
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-surface shadow-sm dark:h-14 dark:w-14 dark:bg-surface-container-high dark:shadow-[0_0_20px_rgba(249,115,22,0.1)]">
+              <Camera className="h-8 w-8 text-primary dark:h-9 dark:w-9" />
+            </div>
+            <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant dark:text-[10px] dark:font-bold dark:tracking-[0.15em]">
+              Subir fotos del fuego
+            </span>
+            <input type="file" accept="image/*" multiple className="hidden" onChange={handleFileChange} />
+          </label>
+        </div>
+
+        <div className="space-y-5">
+          {/* Fecha */}
+          <div className="space-y-2">
+            <label htmlFor="fecha" className="ml-1 text-[10px] font-bold uppercase tracking-[0.15em] text-on-surface-variant dark:tracking-[0.15em]">
+              Fecha del Encuentro
+            </label>
+            <Input
+              id="fecha"
+              type="date"
+              value={fecha}
+              onChange={(e) => setFecha(e.target.value)}
+              required
+              className={cn(fieldInputClass)}
+            />
+            {errores.fecha && <p className="text-xs text-destructive">{errores.fecha}</p>}
+          </div>
+
+          {/* Lugar */}
+          <div className="space-y-2">
+            <label htmlFor="lugar" className="ml-1 text-[10px] font-bold uppercase tracking-[0.15em] text-on-surface-variant">
+              Lugar / Quincho
+            </label>
+            <div className="relative">
+              <MapPin className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-outline-variant dark:text-primary/60" />
               <AutocompleteInput
                 id="lugar"
-                placeholder="Casa de Juan, el club..."
+                placeholder="Ej: Casa de Juan"
                 value={lugar}
                 onChange={setLugar}
                 opciones={lugaresExistentes}
                 required
+                className={cn(fieldInputClass, 'pl-12')}
               />
-              {errores.lugar && <p className="text-xs text-destructive">{errores.lugar}</p>}
             </div>
+            {errores.lugar && <p className="text-xs text-destructive">{errores.lugar}</p>}
           </div>
 
+          {/* Monto */}
           <div className="space-y-2">
-            <Label htmlFor="monto" className="text-sm flex items-center gap-2">
-              <ReceiptText className="h-4 w-4 text-primary" />
-              Gasto del asado
-            </Label>
-            <Input
-              id="monto"
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder="15000"
-              value={montoTotal}
-              onChange={(e) => setMontoTotal(e.target.value)}
-              required
-              className="rounded-lg"
-            />
-            <p className="text-xs text-muted-foreground">
-              Este monto es solo carne, carbón y base del asado. La divisora va aparte.
-            </p>
+            <label htmlFor="monto" className="ml-1 text-[10px] font-bold uppercase tracking-[0.15em] text-on-surface-variant">
+              Presupuesto Estimado ($)
+            </label>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-bold text-on-surface-variant dark:text-primary">
+                $
+              </span>
+              <Input
+                id="monto"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="0.00"
+                value={montoTotal}
+                onChange={(e) => setMontoTotal(e.target.value)}
+                required
+                className={cn(fieldInputClass, 'pl-8 font-headline text-lg font-semibold')}
+              />
+            </div>
+            <p className="text-xs text-on-surface-variant/80">Solo carne, carbón y base del asado. La divisora va aparte.</p>
             {errores.montoTotal && <p className="text-xs text-destructive">{errores.montoTotal}</p>}
           </div>
-        </CardContent>
-      </Card>
 
-      <Card className="surface-panel border-none">
-        <CardHeader className="pb-4">
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <Users className="h-4 w-4 text-primary" />
-            Asistentes
-          </CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Sumá a todos los que estuvieron. Los nombres se normalizan al guardar.
-          </p>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {asistentes.map((asistente) => (
-            <div key={asistente.id} className="flex gap-2">
-              <AutocompleteInput
-                placeholder="Nombre"
-                value={asistente.nombre}
-                onChange={(v) => updateAsistente(asistente.id, v)}
-                opciones={nombresExistentes}
-              />
-              {asistentes.length > 1 && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => removeAsistente(asistente.id)}
-                  className="shrink-0 h-11 w-11 text-muted-foreground hover:text-destructive"
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              )}
+          {/* Asistentes */}
+          <div className="space-y-3">
+            <div className="flex items-end justify-between px-1">
+              <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-on-surface-variant">Asistentes</p>
+              <a
+                href="#notas-field"
+                className="text-xs font-bold text-primary dark:text-[10px] dark:uppercase dark:tracking-wider"
+              >
+                Ver todos
+              </a>
             </div>
-          ))}
-          {errores.asistentes && <p className="text-xs text-destructive">{errores.asistentes}</p>}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={addAsistente}
-            className="w-full rounded-lg bg-transparent border-dashed h-11"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Agregar asistente
-          </Button>
-        </CardContent>
-      </Card>
-
-      <Card className="surface-panel border-none">
-        <CardHeader className="pb-4">
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <ImageIcon className="h-4 w-4 text-primary" />
-            Fotos
-          </CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Opcional, pero clave para que el historial del grupo tenga memoria real.
-          </p>
-        </CardHeader>
-        <CardContent>
-          <p className="mb-3 text-xs text-muted-foreground">
-            Hasta {MAX_UPLOAD_FILES} fotos por asado. Se suben todas juntas al guardar.
-          </p>
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
-            {fotoPreviews.map((preview, index) => (
-              <div key={preview} className="relative aspect-square">
-                <img
-                  src={preview || "/placeholder.svg"}
-                  alt={`Preview ${index + 1}`}
-                  className="h-full w-full object-cover rounded-lg"
-                />
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="icon"
-                  className="absolute top-1.5 right-1.5 h-6 w-6 rounded-md"
-                  onClick={() => removePhoto(index)}
-                >
-                  <X className="h-3 w-3" />
-                </Button>
-              </div>
-            ))}
-            <label className="flex aspect-square cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-border hover:border-primary/50 hover:bg-primary/5 transition-colors">
-              <ImageIcon className="h-6 w-6 text-muted-foreground mb-1" />
-              <span className="text-xs text-muted-foreground">Agregar</span>
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                className="hidden"
-                onChange={handleFileChange}
-              />
-            </label>
+            <div
+              id="asistentes-row"
+              className="hide-scrollbar flex scroll-mt-28 gap-3 overflow-x-auto pb-2"
+            >
+              {asistentes.map((asistente) => {
+                const filled = asistente.nombre.trim().length > 0
+                const ini = iniciales(asistente.nombre)
+                return (
+                  <div
+                    key={asistente.id}
+                    className={cn(
+                      'flex w-[132px] flex-shrink-0 flex-col items-center gap-2',
+                      !filled && 'opacity-60 dark:opacity-40'
+                    )}
+                  >
+                    <div className="relative">
+                      <div
+                        className={cn(
+                          'flex h-14 w-14 items-center justify-center rounded-full border-2 text-sm font-bold',
+                          filled
+                            ? 'border-primary bg-primary/20 text-primary'
+                            : 'border-transparent bg-surface-container text-on-surface-variant dark:glass-panel dark:border-transparent'
+                        )}
+                      >
+                        {ini.slice(0, 2)}
+                      </div>
+                      {filled && (
+                        <div className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-on-primary shadow-lg dark:shadow-lg">
+                          <Check className="h-3 w-3" strokeWidth={3} />
+                        </div>
+                      )}
+                    </div>
+                    <AutocompleteInput
+                      placeholder="Nombre"
+                      value={asistente.nombre}
+                      onChange={(v) => updateAsistente(asistente.id, v)}
+                      opciones={nombresExistentes}
+                      className="h-10 min-h-0 rounded-lg border-0 bg-surface-container-high px-2 text-center text-xs dark:glass-panel"
+                    />
+                    {asistentes.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeAsistente(asistente.id)}
+                        className="text-[10px] font-semibold text-destructive"
+                      >
+                        Quitar
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
+              <button
+                type="button"
+                onClick={addAsistente}
+                className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full border-2 border-transparent bg-surface-container-high text-on-surface-variant transition-colors hover:border-primary/40 dark:border-2 dark:border-dashed dark:border-outline/40 dark:glass-panel dark:hover:border-primary/60"
+                aria-label="Agregar asistente"
+              >
+                <Plus className="h-6 w-6 text-primary" />
+              </button>
+            </div>
+            {errores.asistentes && <p className="text-xs text-destructive">{errores.asistentes}</p>}
           </div>
-        </CardContent>
-      </Card>
 
-      <Card className="surface-panel border-none">
-        <CardHeader className="pb-4">
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <StickyNote className="h-4 w-4 text-primary" />
-            Notas
-          </CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Dejá anécdotas, menú, quién asó o cualquier detalle que valga recordar.
-          </p>
-        </CardHeader>
-        <CardContent>
-          {initialNotas && (
-            <div className="mb-3 rounded-[18px] border border-primary/15 bg-primary/5 px-4 py-3 text-sm text-muted-foreground">
-              Trajimos este contexto desde la calculadora para que arranques más rápido.
-            </div>
-          )}
-          <Textarea
-            placeholder="Anecdotas, que se comio, quien aso..."
-            value={notas}
-            onChange={(e) => setNotas(e.target.value)}
-            rows={3}
-            className="rounded-lg resize-none"
-          />
-        </CardContent>
-      </Card>
+          {/* Notas */}
+          <div className="space-y-2">
+            <label htmlFor="notas-field" className="ml-1 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.15em] text-on-surface-variant">
+              <StickyNote className="h-3.5 w-3.5 text-primary" aria-hidden />
+              Notas
+            </label>
+            {initialNotas && (
+              <div className="rounded-2xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-on-surface-variant">
+                Trajimos este contexto desde la calculadora para que arranques más rápido.
+              </div>
+            )}
+            <Textarea
+              id="notas-field"
+              placeholder="Anécdotas, qué se comió, quién asó..."
+              value={notas}
+              onChange={(e) => setNotas(e.target.value)}
+              rows={3}
+              className="min-h-[96px] resize-none rounded-2xl border-0 bg-surface-container-high px-4 py-3 text-on-surface placeholder:text-on-surface-variant/50 focus-visible:ring-2 focus-visible:ring-primary/40 dark:glass-panel dark:text-[#e5e2e1]"
+            />
+          </div>
+        </div>
       </div>
 
-      <aside className="lg:sticky lg:top-24">
-        <Card className="surface-panel border-none">
-          <CardHeader className="pb-4">
-            <CardTitle className="text-lg">Vista previa del registro</CardTitle>
-            <p className="text-sm text-muted-foreground">
-              Un resumen rápido para validar antes de guardar.
-            </p>
-          </CardHeader>
-          <CardContent className="space-y-4 text-sm">
-            <div className="rounded-[22px] bg-muted/70 px-4 py-4">
-              <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Fecha</p>
-              <p className="mt-2 font-medium text-foreground">
-                {fecha ? formatearFecha(fecha, { day: 'numeric', month: 'long', year: 'numeric' }) : 'Elegí una fecha'}
-              </p>
-            </div>
-            <div className="rounded-[22px] bg-muted/70 px-4 py-4">
-              <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Lugar</p>
-              <p className="mt-2 font-medium text-foreground">{lugar || 'Todavía sin lugar'}</p>
-            </div>
-            <div className="rounded-[22px] bg-muted/70 px-4 py-4">
-              <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Costo base</p>
-              <p className="mt-2 font-medium text-foreground">{montoValido > 0 ? formatearMoneda(montoValido) : 'Todavía sin monto'}</p>
-            </div>
-            <div className="rounded-[22px] bg-muted/70 px-4 py-4">
-              <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Asistencia</p>
-              <p className="mt-2 font-medium text-foreground">
-                {asistentesLimpios.length > 0 ? asistentesLimpios.join(', ') : 'Todavía sin asistentes'}
-              </p>
-            </div>
-            <div className="rounded-[22px] bg-muted/70 px-4 py-4">
-              <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Notas</p>
-              <p className="mt-2 font-medium text-foreground">
-                {notas ? notas : 'Todavía sin contexto adicional'}
-              </p>
-            </div>
-            <div className="rounded-[22px] bg-muted/70 px-4 py-4">
-              <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Adjuntos</p>
-              <p className="mt-2 font-medium text-foreground">
-                {fotoPreviews.length} {fotoPreviews.length === 1 ? 'foto lista para subir' : 'fotos listas para subir'}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-      </aside>
-
-      <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-background/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-5xl gap-3 px-4 py-3 sm:px-6">
+      {/* Barra fija sobre el bottom nav */}
+      <div className="pointer-events-none fixed bottom-[96px] left-0 right-0 z-40 flex justify-center px-0 pb-[env(safe-area-inset-bottom)]">
+        <div className="pointer-events-auto flex w-full max-w-[390px] gap-4 border-t border-outline-variant/10 bg-surface/90 px-6 py-4 backdrop-blur-md dark:border-[#584237]/10 dark:bg-[#0e0e0e]/80 dark:py-5 dark:backdrop-blur-xl">
           <Button
             type="button"
             variant="outline"
-            className="flex-1 rounded-xl h-11"
-            onClick={() => router.back()}
             disabled={isSubmitting}
+            onClick={() => router.back()}
+            className="h-14 flex-1 rounded-2xl border-outline-variant/30 font-headline text-sm font-bold tracking-tight text-on-surface-variant transition-transform active:scale-95 dark:glass-panel dark:text-[#e5e2e1]"
           >
             Cancelar
           </Button>
           <Button
             type="submit"
-            className="flex-1 rounded-xl gap-2 h-11"
+            variant="ghost"
             disabled={isSubmitting}
+            className="signature-gradient h-14 flex-[1.5] rounded-2xl font-headline text-sm font-bold tracking-tight text-on-primary shadow-[0_8px_24px_rgba(162,56,0,0.15)] transition-transform hover:bg-transparent hover:text-on-primary hover:opacity-95 active:scale-95 dark:font-extrabold dark:tracking-wide dark:shadow-[0_12px_24px_rgba(249,115,22,0.25)]"
           >
             {isSubmitting ? (
               <>
@@ -413,10 +400,7 @@ export function AsadoForm({
                 Guardando...
               </>
             ) : (
-              <>
-                <Save className="h-4 w-4" />
-                Guardar Asado
-              </>
+              <span className="dark:uppercase">Guardar Asado</span>
             )}
           </Button>
         </div>

@@ -1,101 +1,134 @@
 'use client'
 
 import Link from 'next/link'
-import { CalendarDays, DollarSign, MapPin, Users } from 'lucide-react'
+import { Flame, UtensilsCrossed } from 'lucide-react'
 import type { Asado } from '@/lib/types'
-import { formatearFecha, formatearMoneda } from '@/lib/utils'
+import { cn, formatearFecha, formatearMoneda } from '@/lib/utils'
 
 interface AsadoCardProps {
   asado: Asado
+  emphasis?: boolean
 }
 
-export function AsadoCard({ asado }: AsadoCardProps) {
+export function AsadoCard({ asado, emphasis = false }: AsadoCardProps) {
   const fechaFormateada = formatearFecha(asado.fecha, {
     day: 'numeric',
-    month: 'short',
+    month: 'long',
     year: 'numeric',
   })
 
+  const titulo = `#${asado.numero} • ${asado.lugar}`
+  const invitadosLabel =
+    asado.asistentes.length === 1 ? '1 persona' : `${asado.asistentes.length} personas`
+
   return (
     <Link href={`/asado/${asado.id}`} className="group block focus:outline-none">
-      <article className="surface-panel hover-lift relative overflow-hidden focus-visible:ring-2 focus-visible:ring-primary">
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(160deg,transparent_0%,rgba(255,255,255,0.06)_45%,transparent_100%)] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-        {asado.fotos.length > 0 ? (
-          <div className="relative h-52 overflow-hidden">
-            <img
-              src={asado.fotos[0] || "/placeholder.svg"}
-              alt={`Asado #${asado.numero}`}
-              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-[rgba(44,27,12,0.92)] via-[rgba(44,27,12,0.18)] to-transparent" />
-            <div className="absolute left-4 top-4 rounded-full border border-white/20 bg-black/25 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-white/85 backdrop-blur">
-              Jornada #{asado.numero}
-            </div>
-            <div className="absolute bottom-0 left-0 right-0 p-4">
-              <span className="premium-number text-3xl font-semibold text-white">
-                #{asado.numero}
-              </span>
-              <p className="mt-1 max-w-[18rem] text-sm text-white/78">{asado.lugar}</p>
-            </div>
-          </div>
-        ) : (
-          <div className="relative flex h-44 items-end justify-between bg-[linear-gradient(140deg,rgba(244,234,220,0.92),rgba(226,209,188,0.86))] p-5 dark:bg-[linear-gradient(140deg,rgba(66,46,36,0.98),rgba(48,35,29,0.9))]">
-            <div className="absolute right-4 top-4 h-16 w-16 rounded-full border border-primary/10 bg-primary/10 blur-2xl" />
-            <div>
-              <p className="section-kicker mb-3">Sin fotos</p>
-              <span className="premium-number text-4xl font-semibold text-primary">#{asado.numero}</span>
-            </div>
-            <div className="rounded-full border border-primary/15 bg-background/70 px-3 py-1 text-xs font-medium text-muted-foreground">
-              Archivo del grupo
-            </div>
-          </div>
+      <article
+        className={cn(
+          'rounded-[1.5rem] p-5 transition-colors dark:rounded-2xl',
+          emphasis
+            ? 'bg-surface-container-lowest shadow-sm dark:border dark:border-primary/30 dark:bg-transparent dark:shadow-lg dark:backdrop-blur-md'
+            : 'border border-outline-variant/10 bg-surface-container-low/50 opacity-90 dark:border-white/5 dark:bg-transparent dark:opacity-80'
         )}
-
-        <div className="space-y-4 p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="section-kicker mb-2">Resumen rapido</p>
-              <h3 className="truncate text-2xl">Asado #{asado.numero}</h3>
-            </div>
-            <div className="rounded-full border border-border/80 bg-muted/70 px-3 py-1 text-xs text-muted-foreground">
-              {asado.asistentes.length} {asado.asistentes.length === 1 ? 'persona' : 'personas'}
-            </div>
-          </div>
-
-          <div className="grid gap-3 text-sm text-muted-foreground sm:grid-cols-2">
-            <div className="flex items-center gap-2 rounded-2xl bg-muted/60 px-3 py-3">
-              <CalendarDays className="h-4 w-4 text-primary" />
-              <span>{fechaFormateada}</span>
-            </div>
-            <div className="flex items-center gap-2 rounded-2xl bg-muted/60 px-3 py-3">
-              <MapPin className="h-4 w-4 text-primary" />
-              <span className="truncate">{asado.lugar}</span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 border-t border-border/60 pt-4">
-            <div className="rounded-2xl border border-border/60 bg-background/75 px-3 py-3">
-              <div className="mb-1 flex items-center gap-1.5 text-xs uppercase tracking-[0.18em] text-muted-foreground">
-                <Users className="h-3.5 w-3.5" />
-                Asistencia
-              </div>
-              <p className="text-lg font-semibold text-foreground">{asado.asistentes.length}</p>
-            </div>
-            <div className="rounded-2xl border border-border/60 bg-background/75 px-3 py-3">
-              <div className="mb-1 flex items-center gap-1.5 text-xs uppercase tracking-[0.18em] text-muted-foreground">
-                <DollarSign className="h-3.5 w-3.5" />
-                Gasto
-              </div>
-              <p className="text-base font-semibold text-foreground">{formatearMoneda(asado.montoTotal)}</p>
-            </div>
-          </div>
-
-          {asado.asistentes.length > 0 && (
-            <div className="truncate border-t border-dashed border-border/60 pt-3 text-sm text-muted-foreground">
-              Van: <span className="text-foreground">{asado.asistentes.slice(0, 3).join(', ')}</span>
-              {asado.asistentes.length > 3 && ` y ${asado.asistentes.length - 3} más`}
-            </div>
+      >
+        <div
+          className={cn(
+            'mb-4 flex items-center justify-between',
+            emphasis ? 'dark:mb-5' : 'dark:mb-5'
           )}
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <div
+              className={cn(
+                'flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl',
+                emphasis
+                  ? 'bg-surface-container text-primary-dim dark:rounded-xl dark:bg-primary/10 dark:text-primary'
+                  : 'bg-surface-container-highest text-on-surface-variant opacity-60 dark:rounded-xl dark:bg-white/5 dark:opacity-100'
+              )}
+            >
+              {emphasis ? (
+                <UtensilsCrossed className="h-6 w-6" strokeWidth={2.25} aria-hidden />
+              ) : (
+                <Flame className="h-6 w-6" aria-hidden />
+              )}
+            </div>
+            <div className="min-w-0">
+              <h4
+                className={cn(
+                  'truncate font-bold leading-tight tracking-tight text-on-surface',
+                  !emphasis && 'text-on-surface/80 dark:text-on-surface'
+                )}
+              >
+                {titulo}
+              </h4>
+              <p
+                className={cn(
+                  'text-xs font-medium text-on-surface-variant',
+                  !emphasis && 'text-on-surface-variant/80'
+                )}
+              >
+                {fechaFormateada}
+              </p>
+            </div>
+          </div>
+          <div
+            className={cn(
+              'shrink-0 rounded-lg px-3 py-1 text-[10px] font-black uppercase tracking-wider',
+              emphasis
+                ? 'bg-tertiary-container text-on-tertiary-container dark:border dark:border-primary/20 dark:bg-primary/20 dark:text-primary'
+                : 'bg-surface-container-highest text-on-surface-variant dark:bg-white/5 dark:text-on-surface-variant'
+            )}
+          >
+            {emphasis ? 'Reciente' : 'Finalizado'}
+          </div>
+        </div>
+        <div
+          className={cn(
+            'grid grid-cols-3 gap-2 border-t pt-2',
+            emphasis
+              ? 'border-surface-container-low dark:border-white/5 dark:pt-4'
+              : 'border-outline-variant/10 dark:border-white/5 dark:pt-4'
+          )}
+        >
+          <div>
+            <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-on-surface-variant dark:tracking-widest">
+              Monto
+            </p>
+            <p
+              className={cn(
+                'text-sm font-bold text-on-surface',
+                !emphasis && 'text-on-surface/80 dark:text-on-surface'
+              )}
+            >
+              {formatearMoneda(asado.montoTotal)}
+            </p>
+          </div>
+          <div>
+            <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-on-surface-variant dark:tracking-widest">
+              Invitados
+            </p>
+            <p
+              className={cn(
+                'text-sm font-bold text-on-surface',
+                !emphasis && 'text-on-surface/80 dark:text-on-surface'
+              )}
+            >
+              {invitadosLabel}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-on-surface-variant dark:tracking-widest">
+              Lugar
+            </p>
+            <p
+              className={cn(
+                'truncate text-sm font-bold text-on-surface',
+                !emphasis && 'text-on-surface/80 dark:text-on-surface'
+              )}
+            >
+              {asado.lugar}
+            </p>
+          </div>
         </div>
       </article>
     </Link>

@@ -7,7 +7,6 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { getAsados } from '@/lib/asados-store'
 import type { Asado } from '@/lib/types'
-import { formatearMoneda } from '@/lib/utils'
 import { ArrowUpDown, Search } from 'lucide-react'
 
 export function AsadosList({ initialAsados = [] }: { initialAsados?: Asado[] }) {
@@ -65,29 +64,17 @@ export function AsadosList({ initialAsados = [] }: { initialAsados?: Asado[] }) 
     })
   }, [asados, deferredQuery, sortMode])
 
-  const totalGastado = useMemo(
-    () => filteredAsados.reduce((acc, asado) => acc + asado.montoTotal, 0),
-    [filteredAsados]
-  )
-
-  const totalAsistencias = useMemo(
-    () => filteredAsados.reduce((acc, asado) => acc + asado.asistentes.length, 0),
-    [filteredAsados]
-  )
-
   if (isLoading) {
     return (
       <>
-        <div className="mb-5 grid gap-3 sm:grid-cols-3">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="surface-panel h-28 animate-pulse" />
-          ))}
+        <div className="mb-4 space-y-3">
+          <div className="h-12 animate-pulse rounded-full bg-surface-container dark:bg-white/5" />
         </div>
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {[1, 2, 3].map((i) => (
+        <div className="space-y-4">
+          {[1, 2].map((i) => (
             <div
               key={i}
-              className="surface-panel h-[23rem] animate-pulse"
+              className="h-40 animate-pulse rounded-[1.5rem] bg-surface-container dark:bg-white/5"
             />
           ))}
         </div>
@@ -98,11 +85,9 @@ export function AsadosList({ initialAsados = [] }: { initialAsados?: Asado[] }) 
   if (asados.length === 0) {
     if (error) {
       return (
-        <div className="surface-panel px-4 py-12 text-center">
-          <h3 className="text-2xl">No pudimos cargar el historial</h3>
-          <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-muted-foreground">
-            {error}
-          </p>
+        <div className="rounded-[1.5rem] border border-outline-variant/20 bg-surface-container-low px-4 py-12 text-center dark:border-white/10">
+          <h3 className="font-headline text-2xl text-on-surface">No pudimos cargar el historial</h3>
+          <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-on-surface-variant">{error}</p>
           <Button variant="outline" className="mt-5 rounded-full" onClick={() => loadAsados()}>
             Reintentar
           </Button>
@@ -115,33 +100,15 @@ export function AsadosList({ initialAsados = [] }: { initialAsados?: Asado[] }) 
 
   return (
     <div className="space-y-5">
-      <section className="grid gap-3 sm:grid-cols-3">
-        <div className="surface-panel px-4 py-4">
-          <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Resultados</p>
-          <p className="mt-2 text-3xl font-semibold">{filteredAsados.length}</p>
-          <p className="text-sm text-muted-foreground">asados visibles</p>
-        </div>
-        <div className="surface-panel px-4 py-4">
-          <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Gasto filtrado</p>
-          <p className="mt-2 text-xl font-semibold">{formatearMoneda(totalGastado)}</p>
-          <p className="text-sm text-muted-foreground">suma del recorte actual</p>
-        </div>
-        <div className="surface-panel px-4 py-4">
-          <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Presencia</p>
-          <p className="mt-2 text-3xl font-semibold">{totalAsistencias}</p>
-          <p className="text-sm text-muted-foreground">asistencias acumuladas</p>
-        </div>
-      </section>
-
-      <section className="surface-panel px-4 py-4 sm:px-5">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <section className="flex flex-col gap-3 rounded-[1.5rem] border border-outline-variant/15 bg-surface-container-low/80 p-4 dark:border-white/10 dark:bg-white/[0.03]">
+        <div className="flex flex-col gap-3">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant" />
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Buscar por lugar, persona o notas"
-              className="h-12 rounded-full border-border/70 bg-background pl-11"
+              className="h-12 rounded-full border-outline-variant/30 bg-surface-container-lowest pl-11 dark:border-white/10 dark:bg-black/20"
               aria-label="Buscar asados"
             />
           </div>
@@ -149,7 +116,7 @@ export function AsadosList({ initialAsados = [] }: { initialAsados?: Asado[] }) 
           <Button
             type="button"
             variant="outline"
-            className="h-12 rounded-full px-4"
+            className="h-12 rounded-full border-outline-variant/30 bg-transparent dark:border-white/10"
             onClick={() => setSortMode((current) => (current === 'recent' ? 'cost' : 'recent'))}
           >
             <ArrowUpDown className="mr-2 h-4 w-4" />
@@ -159,9 +126,9 @@ export function AsadosList({ initialAsados = [] }: { initialAsados?: Asado[] }) 
       </section>
 
       {filteredAsados.length === 0 ? (
-        <div className="surface-panel px-4 py-12 text-center">
-          <h3 className="text-2xl">No encontramos coincidencias</h3>
-          <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-muted-foreground">
+        <div className="rounded-[1.5rem] border border-outline-variant/20 bg-surface-container-low px-4 py-12 text-center dark:border-white/10">
+          <h3 className="font-headline text-2xl text-on-surface">No encontramos coincidencias</h3>
+          <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-on-surface-variant">
             Probá con otro nombre, un lugar distinto o limpiá el buscador para volver a ver todo el historial.
           </p>
           <Button variant="outline" className="mt-5 rounded-full" onClick={() => setQuery('')}>
@@ -169,9 +136,9 @@ export function AsadosList({ initialAsados = [] }: { initialAsados?: Asado[] }) 
           </Button>
         </div>
       ) : (
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredAsados.map((asado) => (
-            <AsadoCard key={asado.id} asado={asado} />
+        <div className="space-y-4">
+          {filteredAsados.map((asado, index) => (
+            <AsadoCard key={asado.id} asado={asado} emphasis={index === 0} />
           ))}
         </div>
       )}
