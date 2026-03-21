@@ -317,7 +317,7 @@ export function StandaloneDivisora({
       <div className="space-y-8">
         <div className="space-y-2">
           <h1 className="font-headline text-4xl font-extrabold tracking-tighter text-on-surface">¿Qué rompimos?</h1>
-          <p className="text-lg text-on-surface-variant">Cuentas claras, amistades... bueno, ponele.</p>
+          <p className="font-medium text-on-surface-variant">Cuentas claras, amistades... bueno, ponele.</p>
         </div>
 
         <button
