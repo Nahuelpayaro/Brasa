@@ -108,10 +108,10 @@ export default async function EstadisticasPage() {
       <PageShell>
         <div className="space-y-8">
           <div>
-            <h1 className="font-headline text-3xl font-extrabold tracking-tight text-on-surface dark:uppercase dark:italic">
+            <h1 className="font-headline text-3xl font-extrabold tracking-tight text-on-surface dark:text-on-surface">
               Resumen del Fuego
             </h1>
-            <p className="mt-1 text-sm text-on-surface-variant dark:text-xs dark:font-medium dark:uppercase dark:tracking-wider">
+            <p className="mt-1 text-sm text-on-surface-variant dark:text-xs dark:font-medium">
               {error ? 'No pudimos cargar las estadísticas.' : 'Estadísticas de tus últimos encuentros.'}
             </p>
           </div>
@@ -165,10 +165,10 @@ export default async function EstadisticasPage() {
     <PageShell>
       <div className="space-y-8">
         <div className="space-y-1">
-          <h1 className="font-headline text-3xl font-extrabold tracking-tight text-on-surface dark:uppercase dark:italic">
+          <h1 className="font-headline text-3xl font-extrabold tracking-tight text-on-surface dark:text-on-surface">
             Resumen del Fuego
           </h1>
-          <p className="text-sm text-on-surface-variant dark:text-xs dark:font-medium dark:uppercase dark:tracking-wider">
+          <p className="text-sm text-on-surface-variant dark:text-xs dark:font-medium">
             Estadísticas de tus últimos encuentros.
           </p>
         </div>
