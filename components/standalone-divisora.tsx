@@ -61,11 +61,11 @@ interface ParticipanteEntry {
 const steps = ['¿Quién puso qué?', 'Confirmación', 'Resultado', 'Compartir'] as const
 
 function buildWhatsAppUrl(deuda: Deuda, alias?: string) {
-  const texto = alias
+  const mensaje = alias
     ? `Buenas ${deuda.de}, le debés ${formatearMoneda(deuda.monto)} a ${deuda.a}. Podés transferir al alias: ${alias}`
     : `Buenas ${deuda.de}, le debés ${formatearMoneda(deuda.monto)} a ${deuda.a}.`
 
-  return `https://wa.me/?text=${encodeURIComponent(texto)}`
+  return `https://wa.me/?text=${encodeURIComponent(mensaje)}`
 }
 
 function getDivisionNombre() {
