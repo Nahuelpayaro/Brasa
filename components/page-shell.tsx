@@ -29,7 +29,7 @@ export function PageShell({ children, className, contentClassName }: PageShellPr
       <motion.main
         id="main-content"
         className={cn(
-          'relative z-10 mx-auto w-full max-w-[390px] px-6 pb-32 pt-16 sm:px-6',
+          'relative z-10 mx-auto w-full max-w-[390px] px-6 pb-32 pt-14 sm:px-6',
           contentClassName
         )}
         initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
