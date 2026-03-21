@@ -1,10 +1,13 @@
 import Link from 'next/link'
 import { PageShell } from '@/components/page-shell'
+import { EstadisticasMesChart } from '@/components/estadisticas-mes-chart'
+import { EstadisticasRanking } from '@/components/estadisticas-ranking'
+import { EstadisticasSummaryMetrics } from '@/components/estadisticas-summary-metrics'
 import { Button } from '@/components/ui/button'
 import { getEstadisticas } from '@/lib/estadisticas-service'
 import { getAsados } from '@/lib/asados-repository'
 import type { Asado } from '@/lib/types'
-import { cn, formatearMoneda, getErrorMessage } from '@/lib/utils'
+import { formatearMoneda, getErrorMessage } from '@/lib/utils'
 import { Flame, Plus, TrendingUp } from 'lucide-react'
 
 const MESES_CORTOS = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC']
@@ -12,28 +15,6 @@ const MESES_CORTOS = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'S
 function parseFechaLocal(fecha: string): Date {
   const [y, m, d] = fecha.split('-').map(Number)
   return new Date(y, (m ?? 1) - 1, d ?? 1)
-}
-
-function inicialesNombre(nombre: string): string {
-  const t = nombre.trim()
-  if (!t) return '?'
-  const parts = t.split(/\s+/).filter(Boolean)
-  if (parts.length >= 2) return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase()
-  return parts[0].slice(0, 2).toUpperCase()
-}
-
-function subtituloRanking(i: number): string {
-  const s = [
-    'Invitado de honor',
-    'Asistencia perfecta',
-    'Maestro achurero',
-    'Fiel al fuego',
-    'Invitado',
-    'Invitada',
-    'Especialista en achuras',
-    'Vecino del quincho',
-  ]
-  return s[i % s.length]
 }
 
 type MesBucket = {
@@ -192,77 +173,18 @@ export default async function EstadisticasPage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:gap-4">
-          <div className="col-span-2 rounded-xl bg-surface-container-lowest p-6 shadow-[0_8px_24px_rgba(162,56,0,0.04)] dark:glass-card dark:rounded-2xl dark:shadow-none">
-            <p className="mb-1 text-xs font-bold uppercase tracking-widest text-on-surface-variant dark:mb-2 dark:text-[10px] dark:tracking-[0.2em]">
-              Total invertido
-            </p>
-            <h2 className="font-headline text-4xl font-extrabold tracking-tighter text-primary">
-              {formatearMoneda(stats.gastoTotal)}
-            </h2>
-            {mom && (
-              <div
-                className={cn(
-                  'mt-4 flex items-center gap-2 text-xs font-bold',
-                  mom.positive ? 'text-tertiary dark:text-[#ffb690]' : 'text-secondary dark:text-on-surface-variant'
-                )}
-              >
-                <TrendingUp className="h-4 w-4" />
-                <span className="uppercase tracking-wider dark:text-[10px]">{mom.label}</span>
-              </div>
-            )}
-          </div>
-
-          <div className="rounded-xl bg-surface-container p-5 dark:rounded-2xl dark:border dark:border-outline/10 dark:bg-surface-variant">
-            <p className="mb-1 text-[10px] font-bold uppercase tracking-widest text-on-surface-variant dark:text-[9px] dark:tracking-[0.15em]">
-              Total asados
-            </p>
-            <h3 className="font-headline text-2xl font-bold text-on-surface">{stats.totalAsados}</h3>
-          </div>
-
-          <div className="rounded-xl bg-surface-container p-5 dark:rounded-2xl dark:border dark:border-outline/10 dark:bg-surface-variant">
-            <p className="mb-1 text-[10px] font-bold uppercase tracking-widest text-on-surface-variant dark:text-[9px] dark:tracking-[0.15em]">
-              Promedio p/p
-            </p>
-            <h3 className="font-headline text-2xl font-bold text-on-surface">
-              {formatearMoneda(Math.round(promedioPorPersona))}
-            </h3>
-          </div>
-        </div>
+        <EstadisticasSummaryMetrics
+          gastoTotal={stats.gastoTotal}
+          totalAsados={stats.totalAsados}
+          promedioPorPersona={promedioPorPersona}
+          mom={mom}
+        />
 
         <section className="space-y-4">
           <h3 className="font-headline text-xl font-bold text-on-surface dark:text-lg dark:uppercase dark:tracking-widest dark:text-on-surface-variant">
             Frecuencia mensual
           </h3>
-          <div className="rounded-xl bg-surface-container-lowest p-6 shadow-[0_8px_24px_rgba(162,56,0,0.04)] dark:glass-card dark:rounded-2xl dark:shadow-none">
-            <div className="flex h-40 items-end gap-2 px-2 sm:h-44 sm:gap-3">
-              {monthly.map((m) => {
-                const pct = maxCount > 0 ? Math.max(6, (m.count / maxCount) * 100) : 6
-                const isHighlight = m.isCurrentCalendarMonth && m.count > 0
-                return (
-                  <div key={m.key} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
-                    <div
-                      className={cn(
-                        'w-full rounded-t-lg transition-colors dark:rounded-full',
-                        isHighlight
-                          ? 'asado-gradient dark:shadow-[0_0_15px_rgba(249,115,22,0.3)]'
-                          : 'bg-surface-container-highest dark:bg-surface-variant/50'
-                      )}
-                      style={{ height: `${m.count === 0 ? 4 : pct}%` }}
-                    />
-                    <span
-                      className={cn(
-                        'text-[10px] font-bold',
-                        isHighlight ? 'text-primary dark:font-black' : 'text-outline dark:text-on-surface-variant'
-                      )}
-                    >
-                      {m.label}
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
+          <EstadisticasMesChart monthly={monthly} maxCount={maxCount} />
         </section>
 
         <section className="space-y-4">
@@ -274,74 +196,7 @@ export default async function EstadisticasPage() {
               Anual
             </span>
           </div>
-          <div className="space-y-3">
-            {stats.rankingAsistentes.slice(0, 10).map((item, index) => {
-              const ini = inicialesNombre(item.nombre)
-              const top = index === 0
-              return (
-                <div
-                  key={item.nombre}
-                  className={cn(
-                    'flex items-center justify-between rounded-xl p-4 dark:rounded-2xl',
-                    top
-                      ? 'bg-surface-container-low dark:glass-card dark:border-l-4 dark:border-l-primary'
-                      : 'bg-surface-container-low dark:border dark:border-outline/10 dark:bg-surface-variant/40'
-                  )}
-                >
-                  <div className="flex min-w-0 flex-1 items-center gap-4">
-                    <div className="relative shrink-0">
-                      <div
-                        className={cn(
-                          'flex h-12 w-12 items-center justify-center rounded-full border-2 text-sm font-bold',
-                          top
-                            ? 'border-primary bg-primary/20 text-primary dark:border-primary/30 dark:bg-primary/10'
-                            : 'border-surface bg-surface-container text-on-surface-variant dark:border-outline/30 dark:bg-surface-variant dark:opacity-80'
-                        )}
-                      >
-                        {ini.slice(0, 2)}
-                      </div>
-                      <span
-                        className={cn(
-                          'absolute -top-1 flex h-6 w-6 items-center justify-center rounded-full border-2 border-surface text-[10px] font-bold dark:border-[#131313]',
-                          top
-                            ? '-left-1 asado-gradient text-on-primary dark:left-auto dark:right-[-4px] dark:font-black dark:text-white'
-                            : '-left-1 bg-surface-container-highest text-on-surface-variant dark:left-auto dark:right-[-4px] dark:bg-surface-variant'
-                        )}
-                      >
-                        {index + 1}
-                      </span>
-                    </div>
-                    <div className="min-w-0">
-                      <p
-                        className={cn(
-                          'truncate font-bold text-on-surface',
-                          top && 'dark:text-sm dark:uppercase dark:tracking-wide'
-                        )}
-                      >
-                        {item.nombre}
-                      </p>
-                      <p className="text-xs font-medium text-on-surface-variant dark:text-[10px] dark:uppercase">
-                        {subtituloRanking(index)}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p
-                      className={cn(
-                        'font-headline text-lg font-extrabold',
-                        top ? 'text-primary dark:text-xl' : 'text-on-surface'
-                      )}
-                    >
-                      {item.cantidad}
-                    </p>
-                    <p className="text-[10px] font-bold uppercase text-outline dark:text-[8px] dark:tracking-widest dark:text-on-surface-variant">
-                      Asados
-                    </p>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
+          <EstadisticasRanking items={stats.rankingAsistentes.slice(0, 10)} />
         </section>
 
         <section className="rounded-xl border border-outline-variant/15 bg-surface-container-low/80 p-5 dark:border-white/10 dark:bg-white/5">

@@ -1,6 +1,7 @@
 'use client'
 
-import { startTransition, useCallback, useEffect, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { PageShell } from '@/components/page-shell'
@@ -84,6 +85,8 @@ export function AsadoDetailPage({
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number | null>(null)
   const closeLightboxRef = useRef<HTMLButtonElement>(null)
   const touchStartX = useRef<number>(0)
+  const lightboxSlideDirRef = useRef(1)
+  const photoIndexBeforeRenderRef = useRef<number | null>(null)
 
   const [isEditing, setIsEditing] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
@@ -98,6 +101,17 @@ export function AsadoDetailPage({
   const [nombresExistentes, setNombresExistentes] = useState<string[]>(initialNombresExistentes)
   const [lugaresExistentes, setLugaresExistentes] = useState<string[]>(initialLugaresExistentes)
 
+  const shouldReduceMotion = useReducedMotion()
+  const hasOpenedEditRef = useRef(false)
+
+  useEffect(() => {
+    if (isEditing) hasOpenedEditRef.current = true
+  }, [isEditing])
+
+  const editModeTransition = shouldReduceMotion
+    ? { duration: 0 }
+    : { duration: 0.3, ease: 'easeInOut' as const }
+
   const fotos = asado?.fotos ?? []
 
   const openLightbox = (index: number) => setSelectedPhotoIndex(index)
@@ -111,12 +125,22 @@ export function AsadoDetailPage({
     [fotos.length]
   )
 
+  useLayoutEffect(() => {
+    photoIndexBeforeRenderRef.current = selectedPhotoIndex
+  }, [selectedPhotoIndex])
+
   useEffect(() => {
     if (selectedPhotoIndex === null) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeLightbox()
-      if (e.key === 'ArrowLeft') prevPhoto()
-      if (e.key === 'ArrowRight') nextPhoto()
+      if (e.key === 'ArrowLeft') {
+        lightboxSlideDirRef.current = -1
+        prevPhoto()
+      }
+      if (e.key === 'ArrowRight') {
+        lightboxSlideDirRef.current = 1
+        nextPhoto()
+      }
     }
     document.addEventListener('keydown', handleKeyDown)
     closeLightboxRef.current?.focus()
@@ -300,12 +324,25 @@ export function AsadoDetailPage({
     year: 'numeric',
   })
 
+  const lightboxSlideBetweenPhotos =
+    selectedPhotoIndex !== null &&
+    photoIndexBeforeRenderRef.current !== null &&
+    photoIndexBeforeRenderRef.current !== selectedPhotoIndex
+
+  const lightboxBackdropTransition = shouldReduceMotion ? { duration: 0 } : { duration: 0.3 }
+  const lightboxPhotoOpenTransition = shouldReduceMotion
+    ? { duration: 0 }
+    : { type: 'spring' as const, stiffness: 300, damping: 28, duration: 0.35 }
+  const lightboxPhotoSlideTransition = shouldReduceMotion
+    ? { duration: 0 }
+    : { type: 'spring' as const, stiffness: 350, damping: 28, duration: 0.28 }
+
   const deleteDialog = (
     <AlertDialog>
       <AlertDialogTrigger asChild>
         <button
           type="button"
-          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-surface-container-high text-destructive transition-transform active:scale-95 dark:border dark:border-white/5 dark:bg-surface-variant"
+          className="delete-btn-shake-hover flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-surface-container-high text-destructive transition-transform active:scale-95 dark:border dark:border-white/5 dark:bg-surface-variant"
           aria-label="Eliminar asado"
         >
           <Trash2 className="h-5 w-5" />
@@ -339,8 +376,26 @@ export function AsadoDetailPage({
       </Link>
 
       <div className="space-y-8">
-        {!isEditing && (
-          <>
+      <AnimatePresence mode="wait">
+        {!isEditing ? (
+          <motion.div
+            key="view"
+            className="space-y-8"
+            initial={
+              shouldReduceMotion
+                ? false
+                : hasOpenedEditRef.current
+                  ? { opacity: 0, y: -10 }
+                  : false
+            }
+            animate={{ opacity: 1, y: 0 }}
+            exit={
+              shouldReduceMotion
+                ? { opacity: 0, transition: { duration: 0 } }
+                : { opacity: 0, y: -10 }
+            }
+            transition={editModeTransition}
+          >
             <section className="space-y-2">
               <span className="inline-block rounded-full bg-secondary-container/30 px-3 py-1 font-headline text-[10px] font-bold uppercase tracking-widest text-stitch-secondary dark:border dark:border-primary/20 dark:bg-primary/10 dark:text-primary dark:tracking-[0.1em]">
                 Evento Finalizado
@@ -498,10 +553,19 @@ export function AsadoDetailPage({
               </Button>
               {deleteDialog}
             </section>
-          </>
-        )}
-
-        {isEditing && (
+          </motion.div>
+        ) : (
+          <motion.div
+            key="edit"
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={
+              shouldReduceMotion
+                ? { opacity: 0, transition: { duration: 0 } }
+                : { opacity: 0, y: 10 }
+            }
+            transition={editModeTransition}
+          >
           <form
             onSubmit={(e) => {
               e.preventDefault()
@@ -722,17 +786,34 @@ export function AsadoDetailPage({
               </div>
             </div>
           </form>
+          </motion.div>
         )}
+      </AnimatePresence>
       </div>
 
       {selectedPhotoIndex !== null && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 p-4 backdrop-blur-sm"
+        <motion.div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 p-4"
+          initial={shouldReduceMotion ? false : { backdropFilter: 'blur(0px)' }}
+          animate={{
+            backdropFilter: shouldReduceMotion ? 'blur(0px)' : 'blur(12px)',
+          }}
+          transition={lightboxBackdropTransition}
           onClick={closeLightbox}
-          onTouchStart={(e) => { touchStartX.current = e.touches[0].clientX }}
+          onTouchStart={(e) => {
+            touchStartX.current = e.touches[0].clientX
+          }}
           onTouchEnd={(e) => {
             const diff = touchStartX.current - e.changedTouches[0].clientX
-            if (Math.abs(diff) > 50) diff > 0 ? nextPhoto() : prevPhoto()
+            if (Math.abs(diff) > 50) {
+              if (diff > 0) {
+                lightboxSlideDirRef.current = 1
+                nextPhoto()
+              } else {
+                lightboxSlideDirRef.current = -1
+                prevPhoto()
+              }
+            }
           }}
           role="dialog"
           aria-modal="true"
@@ -740,41 +821,87 @@ export function AsadoDetailPage({
           <button
             ref={closeLightboxRef}
             type="button"
-            className="absolute right-4 top-4 rounded-full border border-border bg-card p-3 shadow-lg transition-colors hover:bg-accent"
+            className="absolute right-4 top-4 z-10 rounded-full border border-border bg-card p-3 shadow-lg transition-colors hover:bg-accent"
             onClick={closeLightbox}
           >
             <span className="sr-only">Cerrar</span>
             <X className="h-5 w-5" />
           </button>
 
-          <div className="absolute left-1/2 top-4 -translate-x-1/2 rounded-full border border-border bg-card px-3 py-1 text-sm font-medium shadow-lg">
+          <div className="absolute left-1/2 top-4 z-10 -translate-x-1/2 rounded-full border border-border bg-card px-3 py-1 text-sm font-medium shadow-lg">
             {selectedPhotoIndex + 1} / {fotos.length}
           </div>
 
           {fotos.length > 1 && (
             <button
               type="button"
-              className="absolute left-4 rounded-full border border-border bg-card p-3 shadow-lg transition-colors hover:bg-accent"
-              onClick={(e) => { e.stopPropagation(); prevPhoto() }}
+              className="absolute left-4 z-10 rounded-full border border-border bg-card p-3 shadow-lg transition-colors hover:bg-accent"
+              onClick={(e) => {
+                e.stopPropagation()
+                lightboxSlideDirRef.current = -1
+                prevPhoto()
+              }}
             >
               <span className="sr-only">Anterior</span>
               <ChevronLeft className="h-5 w-5" />
             </button>
           )}
 
-          <img src={fotos[selectedPhotoIndex] || '/placeholder.svg'} alt={`Foto ${selectedPhotoIndex + 1} de ${fotos.length}`} className="max-h-[85vh] max-w-[90vw] rounded-xl object-contain" />
+          <div
+            className="relative flex max-h-[85vh] max-w-[90vw] items-center justify-center overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.img
+                key={selectedPhotoIndex}
+                src={fotos[selectedPhotoIndex] || '/placeholder.svg'}
+                alt={`Foto ${selectedPhotoIndex + 1} de ${fotos.length}`}
+                className="max-h-[85vh] max-w-[90vw] rounded-xl object-contain"
+                initial={
+                  shouldReduceMotion
+                    ? { opacity: 1, scale: 1, x: 0 }
+                    : lightboxSlideBetweenPhotos
+                      ? {
+                          x: 100 * lightboxSlideDirRef.current,
+                          opacity: 0,
+                          scale: 1,
+                        }
+                      : { scale: 0.85, opacity: 0, x: 0 }
+                }
+                animate={{ x: 0, y: 0, scale: 1, opacity: 1 }}
+                exit={
+                  shouldReduceMotion
+                    ? { opacity: 0, transition: { duration: 0 } }
+                    : lightboxSlideBetweenPhotos
+                      ? {
+                          x: -100 * lightboxSlideDirRef.current,
+                          opacity: 0,
+                          transition: lightboxPhotoSlideTransition,
+                        }
+                      : { opacity: 0, transition: { duration: 0.2 } }
+                }
+                transition={
+                  lightboxSlideBetweenPhotos ? lightboxPhotoSlideTransition : lightboxPhotoOpenTransition
+                }
+              />
+            </AnimatePresence>
+          </div>
 
           {fotos.length > 1 && (
             <button
               type="button"
-              className="absolute right-4 rounded-full border border-border bg-card p-3 shadow-lg transition-colors hover:bg-accent"
-              onClick={(e) => { e.stopPropagation(); nextPhoto() }}
+              className="absolute right-4 z-10 rounded-full border border-border bg-card p-3 shadow-lg transition-colors hover:bg-accent"
+              onClick={(e) => {
+                e.stopPropagation()
+                lightboxSlideDirRef.current = 1
+                nextPhoto()
+              }}
             >
               <span className="sr-only">Siguiente</span>
               <ChevronRight className="h-5 w-5" />
             </button>
           )}
-        </div>
+        </motion.div>
       )}
     </PageShell>
   )

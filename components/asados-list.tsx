@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { motion, useReducedMotion } from 'framer-motion'
 import { AsadoCard } from '@/components/asado-card'
 import { EmptyState } from '@/components/empty-state'
 import { Input } from '@/components/ui/input'
@@ -10,6 +11,7 @@ import type { Asado } from '@/lib/types'
 import { ArrowUpDown, Search } from 'lucide-react'
 
 export function AsadosList({ initialAsados = [] }: { initialAsados?: Asado[] }) {
+  const shouldReduceMotion = useReducedMotion()
   const [asados, setAsados] = useState<Asado[]>(initialAsados)
   const [isLoading, setIsLoading] = useState(initialAsados.length === 0)
   const [error, setError] = useState<string | null>(null)
@@ -136,11 +138,33 @@ export function AsadosList({ initialAsados = [] }: { initialAsados?: Asado[] }) 
           </Button>
         </div>
       ) : (
-        <div className="space-y-4">
+        <motion.div
+          className="space-y-4"
+          initial="hidden"
+          animate="visible"
+          variants={{
+            hidden: {},
+            visible: {
+              transition: {
+                staggerChildren: shouldReduceMotion ? 0 : 0.06,
+              },
+            },
+          }}
+        >
           {filteredAsados.map((asado, index) => (
-            <AsadoCard key={asado.id} asado={asado} emphasis={index === 0} />
+            <motion.div
+              key={asado.id}
+              variants={{
+                hidden: shouldReduceMotion
+                  ? { opacity: 1, y: 0 }
+                  : { opacity: 0, y: 20 },
+                visible: { opacity: 1, y: 0 },
+              }}
+            >
+              <AsadoCard asado={asado} emphasis={index === 0} />
+            </motion.div>
           ))}
-        </div>
+        </motion.div>
       )}
     </div>
   )

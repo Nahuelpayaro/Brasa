@@ -1,8 +1,13 @@
+'use client'
+
 import * as React from 'react'
 import { Slot } from '@radix-ui/react-slot'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { motion, useReducedMotion, type HTMLMotionProps } from 'framer-motion'
 
 import { cn } from '@/lib/utils'
+
+const MotionButton = motion.button
 
 const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
@@ -41,19 +46,63 @@ function Button({
   variant,
   size,
   asChild = false,
+  onClick,
+  children,
   ...props
 }: React.ComponentProps<'button'> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean
   }) {
-  const Comp = asChild ? Slot : 'button'
+  const shouldReduceMotion = useReducedMotion()
+  const isPrimary = (variant ?? 'default') === 'default'
+  const mergedClassName = cn(buttonVariants({ variant, size, className }), !asChild && 'relative overflow-hidden')
+  const [ripples, setRipples] = React.useState<Array<{ id: string; x: number; y: number }>>([])
+
+  if (asChild) {
+    return (
+      <Slot data-slot="button" className={mergedClassName} onClick={onClick} {...props}>
+        {children}
+      </Slot>
+    )
+  }
+
+  const primaryTap =
+    isPrimary && !shouldReduceMotion ? { whileTap: { scale: 0.96 } as const } : {}
+
+  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    onClick?.(e)
+    if (shouldReduceMotion || e.defaultPrevented) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+    const id =
+      typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random()}`
+    setRipples((r) => [...r, { id, x, y }])
+    window.setTimeout(() => {
+      setRipples((r) => r.filter((rip) => rip.id !== id))
+    }, 500)
+  }
 
   return (
-    <Comp
+    <MotionButton
       data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
-      {...props}
-    />
+      className={mergedClassName}
+      {...primaryTap}
+      {...(props as HTMLMotionProps<'button'>)}
+      onClick={handleClick}
+    >
+      {ripples.map((rip) => (
+        <span
+          key={rip.id}
+          aria-hidden
+          className="pointer-events-none absolute size-5 rounded-full bg-white button-ripple-pulse"
+          style={{ left: rip.x, top: rip.y }}
+        />
+      ))}
+      {children}
+    </MotionButton>
   )
 }
 

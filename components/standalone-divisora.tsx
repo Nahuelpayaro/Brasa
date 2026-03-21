@@ -1,6 +1,7 @@
 'use client'
 
 import { startTransition, useCallback, useEffect, useMemo, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { formatDistanceToNow } from 'date-fns'
 import { es } from 'date-fns/locale'
 import {
@@ -104,6 +105,8 @@ export function StandaloneDivisora({
   const [isSavingAlias, setIsSavingAlias] = useState<string | null>(null)
   const [isSavingDivision, setIsSavingDivision] = useState(false)
   const [hasSavedDivision, setHasSavedDivision] = useState(false)
+
+  const shouldReduceMotion = useReducedMotion()
 
   const loadData = useCallback(() => {
     Promise.all([getNombresContactoYAsistentes(), getContactos(), getDivisiones(), getAsados()])
@@ -587,27 +590,53 @@ export function StandaloneDivisora({
                 </div>
 
                 {deudas.length > 0 ? (
-                  <div className="space-y-3">
-                    {deudas.map((deuda) => {
-                      const acreedor = contactosPorNombre[deuda.a.toLowerCase()]
+                  <AnimatePresence mode="popLayout">
+                    <motion.div
+                      layout
+                      className="space-y-3"
+                      initial="hidden"
+                      animate="visible"
+                      variants={{
+                        hidden: {},
+                        visible: {
+                          transition: {
+                            staggerChildren: shouldReduceMotion ? 0 : 0.07,
+                          },
+                        },
+                      }}
+                    >
+                      {deudas.map((deuda) => {
+                        const acreedor = contactosPorNombre[deuda.a.toLowerCase()]
 
-                      return (
-                        <div key={`${deuda.de}-${deuda.a}-${deuda.monto}`} className="surface-panel border-none px-4 py-4">
-                          <div className="flex items-center gap-2 text-sm">
-                            <span className="font-medium">{deuda.de}</span>
-                            <ArrowRight className="h-4 w-4 text-muted-foreground" />
-                            <span className="font-medium">{deuda.a}</span>
-                            <span className="ml-auto font-semibold text-primary">{formatearMoneda(deuda.monto)}</span>
-                          </div>
-                          {acreedor?.alias && (
-                            <p className="mt-2 text-xs text-muted-foreground">
-                              Alias de {deuda.a}: <span className="font-medium text-foreground">{acreedor.alias}</span>
-                            </p>
-                          )}
-                        </div>
-                      )
-                    })}
-                  </div>
+                        return (
+                          <motion.div
+                            key={`${deuda.de}-${deuda.a}-${deuda.monto}`}
+                            layout
+                            className="surface-panel border-none px-4 py-4"
+                            variants={{
+                              hidden: shouldReduceMotion
+                                ? { opacity: 1, y: 0 }
+                                : { opacity: 0, y: 10 },
+                              visible: { opacity: 1, y: 0 },
+                            }}
+                            transition={{ duration: shouldReduceMotion ? 0 : 0.3 }}
+                          >
+                            <div className="flex items-center gap-2 text-sm">
+                              <span className="font-medium">{deuda.de}</span>
+                              <ArrowRight className="h-4 w-4 text-muted-foreground" />
+                              <span className="font-medium">{deuda.a}</span>
+                              <span className="ml-auto font-semibold text-primary">{formatearMoneda(deuda.monto)}</span>
+                            </div>
+                            {acreedor?.alias && (
+                              <p className="mt-2 text-xs text-muted-foreground">
+                                Alias de {deuda.a}: <span className="font-medium text-foreground">{acreedor.alias}</span>
+                              </p>
+                            )}
+                          </motion.div>
+                        )
+                      })}
+                    </motion.div>
+                  </AnimatePresence>
                 ) : total === 0 ? (
                   <div className="surface-panel border-none px-4 py-8 text-center text-sm text-muted-foreground">
                     Nadie cargó gastos todavía. Sumá al menos un monto mayor a 0 para ver el reparto.
@@ -632,13 +661,40 @@ export function StandaloneDivisora({
                   </div>
                 )}
 
+                {deudas.length > 0 && (
+                <AnimatePresence mode="popLayout">
+                  <motion.div
+                    layout
+                    className="space-y-4"
+                    initial="hidden"
+                    animate="visible"
+                    variants={{
+                      hidden: {},
+                      visible: {
+                        transition: {
+                          staggerChildren: shouldReduceMotion ? 0 : 0.07,
+                        },
+                      },
+                    }}
+                  >
                 {deudas.map((deuda) => {
                   const acreedor = contactosPorNombre[deuda.a.toLowerCase()]
                   const aliasGuardado = acreedor?.alias
                   const aliasValue = aliasDrafts[deuda.a] ?? aliasGuardado ?? ''
 
                   return (
-                    <div key={`${deuda.de}-${deuda.a}-${deuda.monto}`} className="surface-panel border-none px-4 py-4">
+                    <motion.div
+                      key={`${deuda.de}-${deuda.a}-${deuda.monto}`}
+                      layout
+                      className="surface-panel border-none px-4 py-4"
+                      variants={{
+                        hidden: shouldReduceMotion
+                          ? { opacity: 1, y: 0 }
+                          : { opacity: 0, y: 10 },
+                        visible: { opacity: 1, y: 0 },
+                      }}
+                      transition={{ duration: shouldReduceMotion ? 0 : 0.3 }}
+                    >
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <p className="font-medium">
@@ -685,9 +741,12 @@ export function StandaloneDivisora({
                           WhatsApp
                         </a>
                       </div>
-                    </div>
+                    </motion.div>
                   )
                 })}
+                  </motion.div>
+                </AnimatePresence>
+                )}
 
                 <div className="surface-panel border-none px-4 py-4">
                   <p className="section-kicker mb-2">Opcional</p>

@@ -2,6 +2,7 @@
 
 import { startTransition, useState, useCallback, useEffect, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -10,6 +11,7 @@ import { saveAsado, getNextNumero, getNombresAsistentes, getLugaresAsados } from
 import { AutocompleteInput } from '@/components/autocomplete-input'
 import type { Asado } from '@/lib/types'
 import { MAX_UPLOAD_FILES, uploadPhotos } from '@/lib/upload-client'
+import { avatarBackgroundForName } from '@/lib/avatar-colors'
 import { cn, getErrorMessage } from '@/lib/utils'
 import { toast } from 'sonner'
 import { asadoSchema, limpiarAsistentes } from '@/lib/asado-validation'
@@ -43,6 +45,7 @@ export function AsadoForm({
   initialNotas?: string
 }) {
   const router = useRouter()
+  const shouldReduceMotion = useReducedMotion()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [nombresExistentes, setNombresExistentes] = useState<string[]>([])
   const [lugaresExistentes, setLugaresExistentes] = useState<string[]>([])
@@ -294,53 +297,81 @@ export function AsadoForm({
               id="asistentes-row"
               className="hide-scrollbar flex scroll-mt-28 gap-3 overflow-x-auto pb-2"
             >
-              {asistentes.map((asistente) => {
-                const filled = asistente.nombre.trim().length > 0
-                const ini = iniciales(asistente.nombre)
-                return (
-                  <div
-                    key={asistente.id}
-                    className={cn(
-                      'flex w-[132px] flex-shrink-0 flex-col items-center gap-2',
-                      !filled && 'opacity-60 dark:opacity-40'
-                    )}
-                  >
-                    <div className="relative">
-                      <div
-                        className={cn(
-                          'flex h-14 w-14 items-center justify-center rounded-full border-2 text-sm font-bold',
-                          filled
-                            ? 'border-primary bg-primary/20 text-primary'
-                            : 'border-transparent bg-surface-container text-on-surface-variant dark:glass-panel dark:border-transparent'
-                        )}
-                      >
-                        {ini.slice(0, 2)}
-                      </div>
-                      {filled && (
-                        <div className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-on-primary shadow-lg dark:shadow-lg">
-                          <Check className="h-3 w-3" strokeWidth={3} />
-                        </div>
+              <AnimatePresence initial={false}>
+                {asistentes.map((asistente) => {
+                  const filled = asistente.nombre.trim().length > 0
+                  const ini = iniciales(asistente.nombre)
+                  const avatarBg = avatarBackgroundForName(asistente.nombre)
+                  return (
+                    <motion.div
+                      key={asistente.id}
+                      layout
+                      className={cn(
+                        'flex w-[132px] flex-shrink-0 flex-col items-center gap-2 overflow-hidden',
+                        !filled && 'opacity-60 dark:opacity-40'
                       )}
-                    </div>
-                    <AutocompleteInput
-                      placeholder="Nombre"
-                      value={asistente.nombre}
-                      onChange={(v) => updateAsistente(asistente.id, v)}
-                      opciones={nombresExistentes}
-                      className="h-10 min-h-0 rounded-lg border-0 bg-surface-container-high px-2 text-center text-xs dark:glass-panel"
-                    />
-                    {asistentes.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => removeAsistente(asistente.id)}
-                        className="text-[10px] font-semibold text-destructive"
-                      >
-                        Quitar
-                      </button>
-                    )}
-                  </div>
-                )
-              })}
+                      initial={
+                        shouldReduceMotion ? false : { scale: 0.5, opacity: 0 }
+                      }
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={
+                        shouldReduceMotion
+                          ? { opacity: 0, transition: { duration: 0 } }
+                          : {
+                              scale: 0.8,
+                              opacity: 0,
+                              height: 0,
+                              transition: { duration: 0.2, ease: [0.4, 0, 1, 1] },
+                            }
+                      }
+                      transition={
+                        shouldReduceMotion
+                          ? { duration: 0 }
+                          : { type: 'spring', stiffness: 400, damping: 25 }
+                      }
+                    >
+                      <div className="relative">
+                        <div
+                          className={cn(
+                            'flex h-14 w-14 items-center justify-center rounded-full border-2 text-sm font-bold transition-colors duration-[400ms] ease-in-out',
+                            filled && avatarBg
+                              ? 'border-white/25 text-white'
+                              : 'border-transparent bg-surface-container text-on-surface-variant dark:glass-panel dark:border-transparent'
+                          )}
+                          style={
+                            filled && avatarBg
+                              ? { backgroundColor: avatarBg, transition: 'background-color 400ms ease' }
+                              : { transition: 'background-color 400ms ease' }
+                          }
+                        >
+                          {ini.slice(0, 2)}
+                        </div>
+                        {filled && (
+                          <div className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-on-primary shadow-lg dark:shadow-lg">
+                            <Check className="h-3 w-3" strokeWidth={3} />
+                          </div>
+                        )}
+                      </div>
+                      <AutocompleteInput
+                        placeholder="Nombre"
+                        value={asistente.nombre}
+                        onChange={(v) => updateAsistente(asistente.id, v)}
+                        opciones={nombresExistentes}
+                        className="h-10 min-h-0 rounded-lg border-0 bg-surface-container-high px-2 text-center text-xs dark:glass-panel"
+                      />
+                      {asistentes.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removeAsistente(asistente.id)}
+                          className="text-[10px] font-semibold text-destructive"
+                        >
+                          Quitar
+                        </button>
+                      )}
+                    </motion.div>
+                  )
+                })}
+              </AnimatePresence>
               <button
                 type="button"
                 onClick={addAsistente}

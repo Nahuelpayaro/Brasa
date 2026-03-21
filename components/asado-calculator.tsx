@@ -1,6 +1,7 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import Link from 'next/link'
 import {
   ArrowLeft,
@@ -16,6 +17,7 @@ import {
   Star,
   Users,
   UtensilsCrossed,
+  type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -28,6 +30,7 @@ import {
   type Estilo,
   type Persona,
 } from '@/lib/asado-calculator'
+import { useCountUp } from '@/hooks/use-count-up'
 import { cn } from '@/lib/utils'
 
 const steps = ['¿Cuántos comen?', '¿Qué comemos?', '¿Cómo comemos?', 'Resultado'] as const
@@ -64,7 +67,46 @@ function kgParts(gramos: number) {
   return { value: v, unit: 'kg' }
 }
 
+type CorteResultado = {
+  corte: Corte
+  gramos: number
+  label: string
+}
+
+function ResultadoCorteRow({
+  item,
+  Icon,
+  countUpEnabled,
+}: {
+  item: CorteResultado
+  Icon: LucideIcon
+  countUpEnabled: boolean
+}) {
+  const animatedGramos = useCountUp(item.gramos, {
+    duration: 800,
+    enabled: countUpEnabled,
+  })
+  const parts = kgParts(Math.max(0, animatedGramos))
+
+  return (
+    <div className="flex items-center justify-between rounded-xl bg-surface-container-low p-4 dark:border dark:border-outline-variant/5 dark:bg-surface-container">
+      <div className="flex items-center gap-3">
+        <Icon className="h-5 w-5 shrink-0 text-primary dark:text-primary/80" />
+        <span className="font-bold text-on-surface dark:font-semibold dark:text-on-surface/90">{item.label}</span>
+      </div>
+      <div className="text-right">
+        <span className="font-black text-lg text-primary dark:text-xl dark:font-bold">{parts.value}</span>
+        <span className="ml-1 text-xs font-bold uppercase tracking-widest text-on-surface-variant dark:text-[10px]">
+          {parts.unit}
+        </span>
+      </div>
+    </div>
+  )
+}
+
 export function AsadoCalculator() {
+  const shouldReduceMotion = useReducedMotion()
+  const prevStepRef = useRef(0)
   const [currentStep, setCurrentStep] = useState(0)
   const [people, setPeople] = useState<Record<Persona, number>>({
     hombres: 0,
@@ -73,8 +115,22 @@ export function AsadoCalculator() {
   })
   const [selectedCuts, setSelectedCuts] = useState<Corte[]>([])
   const [servingStyle, setServingStyle] = useState<Estilo>('al_plato')
+  const [countUpReady, setCountUpReady] = useState(false)
 
   const totalPersonas = people.hombres + people.mujeres + people.ninos
+
+  useEffect(() => {
+    if (currentStep !== 3) {
+      setCountUpReady(false)
+      return
+    }
+    if (shouldReduceMotion) {
+      setCountUpReady(true)
+      return
+    }
+    const id = window.setTimeout(() => setCountUpReady(true), 100)
+    return () => clearTimeout(id)
+  }, [currentStep, shouldReduceMotion])
 
   const resultados = useMemo(() => {
     const resultado = calcularResultadoAsado(people, selectedCuts)
@@ -122,6 +178,29 @@ export function AsadoCalculator() {
 
   const punto = puntoCoccion[servingStyle]
 
+  const direction = currentStep > prevStepRef.current ? 1 : currentStep < prevStepRef.current ? -1 : 1
+
+  useLayoutEffect(() => {
+    prevStepRef.current = currentStep
+  }, [currentStep])
+
+  const stepTransition = shouldReduceMotion
+    ? { duration: 0 }
+    : { type: 'spring' as const, stiffness: 350, damping: 30, duration: 0.28 }
+
+  const stepVariants = useMemo(
+    () => ({
+      enter: shouldReduceMotion
+        ? { opacity: 1, x: 0 }
+        : { opacity: 0, x: direction > 0 ? 40 : -40 },
+      center: { opacity: 1, x: 0 },
+      exit: shouldReduceMotion
+        ? { opacity: 1, x: 0 }
+        : { opacity: 0, x: direction > 0 ? -40 : 40 },
+    }),
+    [direction, shouldReduceMotion]
+  )
+
   return (
     <div className="flex flex-col gap-8">
       {/* Progreso — referencia Stitch */}
@@ -152,135 +231,164 @@ export function AsadoCalculator() {
 
       {/* Pasos 0–2 */}
       {currentStep < 3 && (
-        <section className="flex min-w-0 flex-col gap-6 rounded-xl bg-surface-container-lowest p-6 shadow-[0_8px_24px_rgba(162,56,0,0.06)] dark:border dark:border-outline-variant/10 dark:rounded-2xl dark:shadow-2xl">
-          <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-ember-gradient text-on-primary shadow-lg shadow-primary/20 dark:rounded-2xl">
-              <UtensilsCrossed className="h-6 w-6" aria-hidden />
-            </div>
-            <div>
-              <h2 className="font-headline text-xl font-extrabold tracking-tight text-on-surface">{steps[currentStep]}</h2>
-              <p className="text-sm font-medium text-on-surface-variant">
-                {currentStep === 0 && 'Ajustá cuántas personas vienen.'}
-                {currentStep === 1 && 'Elegí uno o varios tipos de corte.'}
-                {currentStep === 2 && 'Definí cómo van a comer.'}
-              </p>
-            </div>
-          </div>
+        <section className="flex min-w-0 flex-col gap-6 overflow-hidden rounded-xl bg-surface-container-lowest p-6 shadow-[0_8px_24px_rgba(162,56,0,0.06)] dark:border dark:border-outline-variant/10 dark:rounded-2xl dark:shadow-2xl">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={currentStep}
+              className="flex min-w-0 flex-col gap-6"
+              variants={stepVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              transition={stepTransition}
+            >
+              <div className="flex items-center gap-4">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-ember-gradient text-on-primary shadow-lg shadow-primary/20 dark:rounded-2xl">
+                  <UtensilsCrossed className="h-6 w-6" aria-hidden />
+                </div>
+                <div>
+                  <h2 className="font-headline text-xl font-extrabold tracking-tight text-on-surface">{steps[currentStep]}</h2>
+                  <p className="text-sm font-medium text-on-surface-variant">
+                    {currentStep === 0 && 'Ajustá cuántas personas vienen.'}
+                    {currentStep === 1 && 'Elegí uno o varios tipos de corte.'}
+                    {currentStep === 2 && 'Definí cómo van a comer.'}
+                  </p>
+                </div>
+              </div>
 
-          {currentStep === 0 && (
-            <div className="space-y-3">
-              {(Object.keys(peopleConfig) as Persona[]).map((persona) => {
-                const config = peopleConfig[persona]
-                const Icon = config.icon
-                const count = people[persona]
+              {currentStep === 0 && (
+                <div className="space-y-3">
+                  {(Object.keys(peopleConfig) as Persona[]).map((persona) => {
+                    const config = peopleConfig[persona]
+                    const Icon = config.icon
+                    const count = people[persona]
 
-                return (
-                  <div
-                    key={persona}
-                    role="group"
-                    aria-label={`${config.label}: ${count}`}
-                    className="flex w-full min-w-0 items-center justify-between gap-3 rounded-xl bg-surface-container-low px-3 py-3.5 sm:px-4 dark:border dark:border-outline-variant/5 dark:bg-surface-container"
-                  >
-                    <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <div className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl sm:h-12 sm:w-12', config.accent)}>
-                        <Icon className="h-5 w-5 shrink-0" aria-hidden />
+                    return (
+                      <div
+                        key={persona}
+                        role="group"
+                        aria-label={`${config.label}: ${count}`}
+                        className="flex w-full min-w-0 items-center justify-between gap-3 rounded-xl bg-surface-container-low px-3 py-3.5 sm:px-4 dark:border dark:border-outline-variant/5 dark:bg-surface-container"
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <div className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl sm:h-12 sm:w-12', config.accent)}>
+                            <Icon className="h-5 w-5 shrink-0" aria-hidden />
+                          </div>
+                          <p className="min-w-0 flex-1 text-base font-bold leading-tight tracking-tight text-on-surface sm:text-lg dark:font-semibold dark:text-on-surface/95">
+                            {config.label}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button
+                            type="button"
+                            className={cn(
+                              'flex h-11 w-11 shrink-0 items-center justify-center rounded-full border text-on-surface transition-colors sm:h-12 sm:w-12',
+                              'border-outline-variant/40 bg-surface-container-high hover:bg-surface-container-highest',
+                              'disabled:pointer-events-none disabled:border-outline-variant/25 disabled:bg-surface-variant/60 disabled:text-on-surface-variant/80',
+                              'dark:border-outline-variant/25 dark:bg-surface-container-high dark:hover:bg-surface-container-highest',
+                              'dark:disabled:border-outline-variant/20 dark:disabled:bg-surface-variant/50 dark:disabled:text-on-surface-variant/70'
+                            )}
+                            onClick={() => updatePerson(persona, -1)}
+                            disabled={count === 0}
+                            aria-label={`Quitar una persona de ${config.label}`}
+                          >
+                            <Minus className="h-4 w-4" aria-hidden />
+                          </button>
+                          <motion.span
+                            key={count}
+                            className="inline-block min-w-[2.25rem] shrink-0 text-center font-headline text-xl font-bold tabular-nums text-on-surface dark:text-on-surface/95"
+                            aria-live="polite"
+                            aria-atomic="true"
+                            initial={false}
+                            animate={
+                              shouldReduceMotion
+                                ? { scale: 1 }
+                                : { scale: [1, 1.4, 1] }
+                            }
+                            transition={
+                              shouldReduceMotion
+                                ? { duration: 0 }
+                                : {
+                                    type: 'spring',
+                                    stiffness: 500,
+                                    damping: 25,
+                                    duration: 0.25,
+                                  }
+                            }
+                          >
+                            {count}
+                          </motion.span>
+                          <button
+                            type="button"
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ember-gradient text-on-primary shadow-lg shadow-primary/20 transition-opacity hover:opacity-95 active:opacity-90 sm:h-12 sm:w-12"
+                            onClick={() => updatePerson(persona, 1)}
+                            aria-label={`Agregar una persona a ${config.label}`}
+                          >
+                            <Plus className="h-4 w-4" aria-hidden />
+                          </button>
+                        </div>
                       </div>
-                      <p className="min-w-0 flex-1 text-base font-bold leading-tight tracking-tight text-on-surface sm:text-lg dark:font-semibold dark:text-on-surface/95">
-                        {config.label}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <button
-                        type="button"
-                        className={cn(
-                          'flex h-11 w-11 shrink-0 items-center justify-center rounded-full border text-on-surface transition-colors sm:h-12 sm:w-12',
-                          'border-outline-variant/40 bg-surface-container-high hover:bg-surface-container-highest',
-                          'disabled:pointer-events-none disabled:border-outline-variant/25 disabled:bg-surface-variant/60 disabled:text-on-surface-variant/80',
-                          'dark:border-outline-variant/25 dark:bg-surface-container-high dark:hover:bg-surface-container-highest',
-                          'dark:disabled:border-outline-variant/20 dark:disabled:bg-surface-variant/50 dark:disabled:text-on-surface-variant/70'
-                        )}
-                        onClick={() => updatePerson(persona, -1)}
-                        disabled={count === 0}
-                        aria-label={`Quitar una persona de ${config.label}`}
+                    )
+                  })}
+                </div>
+              )}
+
+              {currentStep === 1 && (
+                <ToggleGroup
+                  type="multiple"
+                  value={selectedCuts}
+                  onValueChange={(value) => setSelectedCuts(value as Corte[])}
+                  className="grid w-full gap-3"
+                >
+                  {(Object.keys(corteConfig) as Corte[]).map((corte) => {
+                    const Icon = corteConfig[corte].icon
+
+                    return (
+                      <ToggleGroupItem
+                        key={corte}
+                        value={corte}
+                        variant="outline"
+                        className="h-auto min-h-[56px] w-full min-w-0 shrink justify-start gap-3 whitespace-normal rounded-xl border border-outline-variant/30 bg-surface-container-low px-4 py-4 text-left data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary dark:border-outline-variant/10 dark:bg-surface-container dark:data-[state=on]:bg-primary/15"
                       >
-                        <Minus className="h-4 w-4" aria-hidden />
-                      </button>
-                      <span
-                        className="min-w-[2.25rem] shrink-0 text-center font-headline text-xl font-bold tabular-nums text-on-surface dark:text-on-surface/95"
-                        aria-live="polite"
-                        aria-atomic="true"
+                        <Icon className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                        <span className="min-w-0 break-words font-bold text-on-surface dark:font-semibold">{corteConfig[corte].label}</span>
+                      </ToggleGroupItem>
+                    )
+                  })}
+                </ToggleGroup>
+              )}
+
+              {currentStep === 2 && (
+                <ToggleGroup
+                  type="single"
+                  value={servingStyle}
+                  onValueChange={(value) => {
+                    if (value) setServingStyle(value as Estilo)
+                  }}
+                  className="grid w-full gap-3"
+                >
+                  {(Object.keys(estiloConfig) as Estilo[]).map((estilo) => {
+                    const Icon = estiloConfig[estilo].icon
+
+                    return (
+                      <ToggleGroupItem
+                        key={estilo}
+                        value={estilo}
+                        variant="outline"
+                        className="h-auto min-h-[72px] w-full min-w-0 shrink items-start justify-start gap-3 whitespace-normal rounded-xl border border-outline-variant/30 bg-surface-container-low px-4 py-4 text-left data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary dark:border-outline-variant/10 dark:bg-surface-container dark:data-[state=on]:bg-primary/15"
                       >
-                        {count}
-                      </span>
-                      <button
-                        type="button"
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ember-gradient text-on-primary shadow-lg shadow-primary/20 transition-opacity hover:opacity-95 active:opacity-90 sm:h-12 sm:w-12"
-                        onClick={() => updatePerson(persona, 1)}
-                        aria-label={`Agregar una persona a ${config.label}`}
-                      >
-                        <Plus className="h-4 w-4" aria-hidden />
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-
-          {currentStep === 1 && (
-            <ToggleGroup
-              type="multiple"
-              value={selectedCuts}
-              onValueChange={(value) => setSelectedCuts(value as Corte[])}
-              className="grid w-full gap-3"
-            >
-              {(Object.keys(corteConfig) as Corte[]).map((corte) => {
-                const Icon = corteConfig[corte].icon
-
-                return (
-                  <ToggleGroupItem
-                    key={corte}
-                    value={corte}
-                    variant="outline"
-                    className="h-auto min-h-[56px] w-full min-w-0 shrink justify-start gap-3 whitespace-normal rounded-xl border border-outline-variant/30 bg-surface-container-low px-4 py-4 text-left data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary dark:border-outline-variant/10 dark:bg-surface-container dark:data-[state=on]:bg-primary/15"
-                  >
-                    <Icon className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
-                    <span className="min-w-0 break-words font-bold text-on-surface dark:font-semibold">{corteConfig[corte].label}</span>
-                  </ToggleGroupItem>
-                )
-              })}
-            </ToggleGroup>
-          )}
-
-          {currentStep === 2 && (
-            <ToggleGroup
-              type="single"
-              value={servingStyle}
-              onValueChange={(value) => {
-                if (value) setServingStyle(value as Estilo)
-              }}
-              className="grid w-full gap-3"
-            >
-              {(Object.keys(estiloConfig) as Estilo[]).map((estilo) => {
-                const Icon = estiloConfig[estilo].icon
-
-                return (
-                  <ToggleGroupItem
-                    key={estilo}
-                    value={estilo}
-                    variant="outline"
-                    className="h-auto min-h-[72px] w-full min-w-0 shrink items-start justify-start gap-3 whitespace-normal rounded-xl border border-outline-variant/30 bg-surface-container-low px-4 py-4 text-left data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary dark:border-outline-variant/10 dark:bg-surface-container dark:data-[state=on]:bg-primary/15"
-                  >
-                    <Icon className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
-                    <div className="min-w-0 flex-1 text-left">
-                      <p className="font-bold leading-snug text-on-surface dark:font-semibold">{estiloConfig[estilo].label}</p>
-                      <p className="mt-0.5 break-words text-sm leading-snug text-on-surface-variant">{estiloConfig[estilo].hint}</p>
-                    </div>
-                  </ToggleGroupItem>
-                )
-              })}
-            </ToggleGroup>
-          )}
+                        <Icon className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                        <div className="min-w-0 flex-1 text-left">
+                          <p className="font-bold leading-snug text-on-surface dark:font-semibold">{estiloConfig[estilo].label}</p>
+                          <p className="mt-0.5 break-words text-sm leading-snug text-on-surface-variant">{estiloConfig[estilo].hint}</p>
+                        </div>
+                      </ToggleGroupItem>
+                    )
+                  })}
+                </ToggleGroup>
+              )}
+            </motion.div>
+          </AnimatePresence>
         </section>
       )}
 
@@ -303,24 +411,13 @@ export function AsadoCalculator() {
             <div className="space-y-3 dark:space-y-3">
               {resultados.cortes.map((item) => {
                 const Icon = corteConfig[item.corte].icon
-                const parts = kgParts(item.gramos)
-
                 return (
-                  <div
+                  <ResultadoCorteRow
                     key={item.corte}
-                    className="flex items-center justify-between rounded-xl bg-surface-container-low p-4 dark:border dark:border-outline-variant/5 dark:bg-surface-container"
-                  >
-                    <div className="flex items-center gap-3">
-                      <Icon className="h-5 w-5 shrink-0 text-primary dark:text-primary/80" />
-                      <span className="font-bold text-on-surface dark:font-semibold dark:text-on-surface/90">{item.label}</span>
-                    </div>
-                    <div className="text-right">
-                      <span className="font-black text-lg text-primary dark:text-xl dark:font-bold">{parts.value}</span>
-                      <span className="ml-1 text-xs font-bold uppercase tracking-widest text-on-surface-variant dark:text-[10px]">
-                        {parts.unit}
-                      </span>
-                    </div>
-                  </div>
+                    item={item}
+                    Icon={Icon}
+                    countUpEnabled={countUpReady}
+                  />
                 )
               })}
             </div>

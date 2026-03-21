@@ -3,11 +3,20 @@
 import Link from 'next/link'
 import { Flame, UtensilsCrossed } from 'lucide-react'
 import type { Asado } from '@/lib/types'
+import { avatarBackgroundForName } from '@/lib/avatar-colors'
 import { cn, formatearFecha, formatearMoneda } from '@/lib/utils'
 
 interface AsadoCardProps {
   asado: Asado
   emphasis?: boolean
+}
+
+function inicialesAvatar(nombre: string): string {
+  const t = nombre.trim()
+  if (!t) return '?'
+  const parts = t.split(/\s+/).filter(Boolean)
+  if (parts.length >= 2) return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase()
+  return parts[0].slice(0, 2).toUpperCase()
 }
 
 export function AsadoCard({ asado, emphasis = false }: AsadoCardProps) {
@@ -27,7 +36,7 @@ export function AsadoCard({ asado, emphasis = false }: AsadoCardProps) {
         className={cn(
           'rounded-[1.5rem] p-5 transition-colors dark:rounded-2xl',
           emphasis
-            ? 'bg-surface-container-lowest shadow-sm dark:border dark:border-primary/30 dark:bg-transparent dark:shadow-lg dark:backdrop-blur-md'
+            ? 'bg-surface-container-lowest shadow-sm transition-shadow duration-300 ease-in-out dark:border dark:border-primary/30 dark:bg-transparent dark:shadow-lg dark:backdrop-blur-md dark:hover:shadow-[0_0_20px_rgba(249,115,22,0.2)]'
             : 'border border-outline-variant/10 bg-surface-container-low/50 opacity-90 dark:border-white/5 dark:bg-transparent dark:opacity-80'
         )}
       >
@@ -130,6 +139,30 @@ export function AsadoCard({ asado, emphasis = false }: AsadoCardProps) {
             </p>
           </div>
         </div>
+        {asado.asistentes.some((n) => n.trim().length > 0) && (
+          <div className="mt-4 flex flex-wrap gap-2 border-t border-outline-variant/10 pt-4 dark:border-white/5">
+            {asado.asistentes
+              .map((nombre, index) => ({ nombre, index }))
+              .filter(({ nombre }) => nombre.trim().length > 0)
+              .map(({ nombre, index }) => {
+                const t = nombre.trim()
+                const bg = avatarBackgroundForName(t)
+                return (
+                  <div
+                    key={`${asado.id}-asistente-${index}`}
+                    title={t}
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 text-[10px] font-bold text-white transition-colors duration-[400ms] ease-in-out"
+                    style={{
+                      backgroundColor: bg ?? 'var(--stitch-surface-container-highest)',
+                      transition: 'background-color 400ms ease',
+                    }}
+                  >
+                    {inicialesAvatar(t).slice(0, 2)}
+                  </div>
+                )
+              })}
+          </div>
+        )}
       </article>
     </Link>
   )

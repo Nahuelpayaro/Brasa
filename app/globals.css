@@ -3,6 +3,111 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@keyframes gradientShift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+.home-stats-gradient-animate {
+  background-image: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.07) 0%,
+    rgba(255, 255, 255, 0.02) 45%,
+    rgba(255, 255, 255, 0.06) 100%
+  );
+  background-size: 200% 200%;
+  animation: gradientShift 8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-stats-gradient-animate {
+    animation: none;
+  }
+}
+
+@keyframes headerFlameFlicker {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  25% {
+    transform: scale(1.08) rotate(-2deg);
+  }
+  50% {
+    transform: scale(0.96) rotate(2deg);
+  }
+  75% {
+    transform: scale(1.04) rotate(0deg);
+  }
+}
+
+.header-flame-flicker {
+  transform-origin: center;
+  animation: headerFlameFlicker 3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-flame-flicker {
+    animation: none;
+  }
+}
+
+@keyframes deleteBtnShakeHover {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(3px);
+  }
+  40% {
+    transform: translateX(-3px);
+  }
+  60% {
+    transform: translateX(2px);
+  }
+  80% {
+    transform: translateX(-2px);
+  }
+}
+
+.delete-btn-shake-hover:hover {
+  animation: deleteBtnShakeHover 400ms ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .delete-btn-shake-hover:hover {
+    animation: none;
+  }
+}
+
+@keyframes buttonRipple {
+  from {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.3;
+  }
+  to {
+    transform: translate(-50%, -50%) scale(4);
+    opacity: 0;
+  }
+}
+
+.button-ripple-pulse {
+  animation: buttonRipple 500ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button-ripple-pulse {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 /* Stitch design system — light */
 :root {
   --background: #faf5f2;

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -11,6 +12,7 @@ import { toast } from 'sonner'
 import { formatearMoneda } from '@/lib/utils'
 
 export function DivisoraGastos({ asadoId, asistentes }: { asadoId: string; asistentes: string[] }) {
+  const shouldReduceMotion = useReducedMotion()
   const [montos, setMontos] = useState<Record<string, string>>(() =>
     Object.fromEntries(asistentes.map((a) => [a, '']))
   )
@@ -161,22 +163,47 @@ export function DivisoraGastos({ asadoId, asistentes }: { asadoId: string; asist
                 Balance de Cuentas
               </h3>
               {deudas.length > 0 ? (
-                <div className="space-y-4">
-                  {deudas.map((d, i) => (
-                    <div key={i}>
-                      {i > 0 && <div className="mb-4 h-px w-full bg-outline-variant/10 dark:bg-white/5" />}
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <ArrowUp className="h-5 w-5 shrink-0 text-primary" />
-                          <span className="text-sm font-medium text-on-surface dark:font-semibold">
-                            {d.de} le debe a {d.a}
-                          </span>
+                <AnimatePresence mode="popLayout">
+                  <motion.div
+                    layout
+                    className="space-y-4"
+                    initial="hidden"
+                    animate="visible"
+                    variants={{
+                      hidden: {},
+                      visible: {
+                        transition: {
+                          staggerChildren: shouldReduceMotion ? 0 : 0.07,
+                        },
+                      },
+                    }}
+                  >
+                    {deudas.map((d, i) => (
+                      <motion.div
+                        key={`${d.de}-${d.a}-${d.monto}-${i}`}
+                        layout
+                        variants={{
+                          hidden: shouldReduceMotion
+                            ? { opacity: 1, y: 0 }
+                            : { opacity: 0, y: 10 },
+                          visible: { opacity: 1, y: 0 },
+                        }}
+                        transition={{ duration: shouldReduceMotion ? 0 : 0.3 }}
+                      >
+                        {i > 0 && <div className="mb-4 h-px w-full bg-outline-variant/10 dark:bg-white/5" />}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <ArrowUp className="h-5 w-5 shrink-0 text-primary" />
+                            <span className="text-sm font-medium text-on-surface dark:font-semibold">
+                              {d.de} le debe a {d.a}
+                            </span>
+                          </div>
+                          <span className="font-black text-primary dark:text-[#ffb690]">{formatearMoneda(d.monto)}</span>
                         </div>
-                        <span className="font-black text-primary dark:text-[#ffb690]">{formatearMoneda(d.monto)}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                      </motion.div>
+                    ))}
+                  </motion.div>
+                </AnimatePresence>
               ) : (
                 <p className="text-center text-sm text-on-surface-variant">Todos pusieron lo mismo.</p>
               )}

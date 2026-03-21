@@ -11,6 +11,7 @@ export async function HomeStatsCard() {
   return (
     <Link href="/estadisticas" className="group mb-10 block active:scale-[0.98]">
       <section className="relative overflow-hidden rounded-[1.5rem] bg-ember-gradient p-8 text-on-primary shadow-[0_8px_24px_rgba(162,56,0,0.12)] transition-all duration-200 dark:rounded-2xl dark:text-white dark:shadow-2xl">
+        <div className="pointer-events-none absolute inset-0 opacity-30 mix-blend-soft-light home-stats-gradient-animate dark:opacity-20" />
         <div className="pointer-events-none absolute inset-0 opacity-20 mix-blend-soft-light dark:bg-[radial-gradient(circle_at_50%_50%,rgba(255,255,255,0.1),transparent_70%)]" />
         <div className="relative z-10">
           <div className="mb-6 flex items-start justify-between dark:mb-8">
