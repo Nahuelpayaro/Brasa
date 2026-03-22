@@ -1,6 +1,7 @@
 'use client'
 
 import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -104,6 +105,11 @@ export function AsadoDetailPage({
 
   const shouldReduceMotion = useReducedMotion()
   const hasOpenedEditRef = useRef(false)
+  const [lightboxPortalReady, setLightboxPortalReady] = useState(false)
+
+  useEffect(() => {
+    setLightboxPortalReady(true)
+  }, [])
 
   useEffect(() => {
     if (isEditing) hasOpenedEditRef.current = true
@@ -809,11 +815,13 @@ export function AsadoDetailPage({
       </AnimatePresence>
       </div>
 
-      <AnimatePresence>
-        {selectedPhotoIndex !== null && (
+      {lightboxPortalReady &&
+        createPortal(
+          <AnimatePresence>
+            {selectedPhotoIndex !== null && (
           <motion.div
             key="lightbox"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 p-4"
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-background/90 p-4"
             initial={shouldReduceMotion ? false : { backdropFilter: 'blur(0px)' }}
             animate={{
               backdropFilter: shouldReduceMotion ? 'blur(0px)' : 'blur(12px)',
@@ -925,8 +933,10 @@ export function AsadoDetailPage({
               </button>
             )}
           </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
     </PageShell>
   )
 }
