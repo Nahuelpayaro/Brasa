@@ -850,7 +850,7 @@ export function AsadoDetailPage({
             <button
               ref={closeLightboxRef}
               type="button"
-              className="absolute right-4 top-4 z-10 rounded-full border border-border bg-card p-3 shadow-lg transition-colors hover:bg-accent"
+              className="absolute right-4 top-4 z-10 rounded-full border border-border bg-card p-3 shadow-lg transition-colors [-webkit-tap-highlight-color:transparent] outline-none hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               onClick={closeLightbox}
             >
               <span className="sr-only">Cerrar</span>
@@ -864,7 +864,7 @@ export function AsadoDetailPage({
             {fotos.length > 1 && (
               <button
                 type="button"
-                className="absolute left-4 z-10 rounded-full border border-border bg-card p-3 shadow-lg transition-colors hover:bg-accent"
+                className="absolute left-4 z-10 rounded-full border border-border bg-card p-3 shadow-lg transition-colors [-webkit-tap-highlight-color:transparent] outline-none hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                 onClick={(e) => {
                   e.stopPropagation()
                   lightboxSlideDirRef.current = -1
@@ -921,7 +921,7 @@ export function AsadoDetailPage({
             {fotos.length > 1 && (
               <button
                 type="button"
-                className="absolute right-4 z-10 rounded-full border border-border bg-card p-3 shadow-lg transition-colors hover:bg-accent"
+                className="absolute right-4 z-10 rounded-full border border-border bg-card p-3 shadow-lg transition-colors [-webkit-tap-highlight-color:transparent] outline-none hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                 onClick={(e) => {
                   e.stopPropagation()
                   lightboxSlideDirRef.current = 1
