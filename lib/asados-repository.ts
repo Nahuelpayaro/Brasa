@@ -89,7 +89,7 @@ export async function getNextNumero(): Promise<number> {
   return (data?.numero ?? 0) + 1
 }
 
-export async function saveAsado(asado: Asado): Promise<void> {
+export async function saveAsado(asado: Asado, ownerId?: string): Promise<void> {
   const { error: asadoError } = await supabase.from('asados').insert({
     id: asado.id,
     numero: asado.numero,
@@ -99,6 +99,7 @@ export async function saveAsado(asado: Asado): Promise<void> {
     fotos: asado.fotos,
     monto_total: asado.montoTotal,
     created_at: asado.createdAt,
+    owner_id: ownerId ?? null,
   })
 
   if (asadoError) throw asadoError
