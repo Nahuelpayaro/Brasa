@@ -43,6 +43,8 @@ import { getAsadoById, deleteAsado, updateAsado, getNombresAsistentes, getLugare
 import { AutocompleteInput } from '@/components/autocomplete-input'
 import type { Asado } from '@/lib/types'
 import { DivisoraGastos } from '@/components/divisora-gastos'
+import { AsadoMembersPanel } from '@/components/asado-members-panel'
+import { supabase } from '@/lib/supabase'
 import { MAX_UPLOAD_FILES, uploadPhotos } from '@/lib/upload-client'
 import { cn, formatearFecha, formatearMoneda, getErrorMessage } from '@/lib/utils'
 import { toast } from 'sonner'
@@ -83,6 +85,7 @@ export function AsadoDetailPage({
   const [asado, setAsado] = useState<Asado | null>(initialAsado)
   const [isLoading, setIsLoading] = useState(initialAsado === null && initialLoadError === null)
   const [loadError, setLoadError] = useState<string | null>(initialLoadError)
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number | null>(null)
   const closeLightboxRef = useRef<HTMLButtonElement>(null)
   const touchStartX = useRef<number>(0)
@@ -199,6 +202,10 @@ export function AsadoDetailPage({
       loadAsado()
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => setCurrentUserId(data.user?.id ?? null))
   }, [])
 
   const handleDelete = async () => {
@@ -571,6 +578,11 @@ export function AsadoDetailPage({
             )}
 
             {asado.asistentes.length > 1 && <DivisoraGastos asadoId={asado.id} asistentes={asado.asistentes} />}
+
+            <AsadoMembersPanel
+              asadoId={asado.id}
+              isOwner={!!currentUserId && currentUserId === asado.ownerId}
+            />
 
             <section className="flex gap-4 pt-4">
               <Button

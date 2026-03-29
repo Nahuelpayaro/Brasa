@@ -20,6 +20,7 @@ function mapToAsado(row: {
   fotos: string[] | string | null
   monto_total: number
   created_at: string
+  owner_id?: string | null
   asistentes: { nombre: string }[]
 }): Asado {
   let fotos: string[] = []
@@ -45,6 +46,7 @@ function mapToAsado(row: {
     montoTotal: row.monto_total ?? 0,
     createdAt: row.created_at,
     asistentes: Array.isArray(row.asistentes) ? row.asistentes.map((asistente) => asistente.nombre) : [],
+    ownerId: row.owner_id ?? undefined,
   }
 }
 

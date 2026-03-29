@@ -8,6 +8,14 @@ export interface Asado {
   notas?: string
   fotos: string[]
   createdAt: string
+  ownerId?: string
+}
+
+export interface AsadoMember {
+  userId: string
+  nombre: string
+  username: string
+  joinedAt: string
 }
 
 export interface AsadoFormData {
