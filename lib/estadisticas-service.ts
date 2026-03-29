@@ -1,8 +1,8 @@
 import { getAsados } from '@/lib/asados-repository'
-import type { EstadisticasData } from '@/lib/types'
+import type { Asado, EstadisticasData } from '@/lib/types'
 
-export async function getEstadisticas(): Promise<EstadisticasData> {
-  const asados = await getAsados()
+export async function getEstadisticas(preloadedAsados?: Asado[]): Promise<EstadisticasData> {
+  const asados = preloadedAsados ?? await getAsados()
 
   if (asados.length === 0) {
     return {

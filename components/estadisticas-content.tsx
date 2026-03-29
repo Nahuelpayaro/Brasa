@@ -79,13 +79,20 @@ function momGastoLine(asados: Asado[]): { label: string; positive: boolean } | n
   return { label: `${rounded > 0 ? '+' : ''}${rounded}% vs mes anterior`, positive: rounded >= 0 }
 }
 
-export function EstadisticasContent() {
-  const [stats, setStats] = useState<EstadisticasData | null>(null)
-  const [asados, setAsados] = useState<Asado[]>([])
-  const [loading, setLoading] = useState(true)
+export function EstadisticasContent({
+  initialStats,
+  initialAsados,
+}: {
+  initialStats?: EstadisticasData | null
+  initialAsados?: Asado[]
+}) {
+  const [stats, setStats] = useState<EstadisticasData | null>(initialStats ?? null)
+  const [asados, setAsados] = useState<Asado[]>(initialAsados ?? [])
+  const [loading, setLoading] = useState(!initialStats)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    if (initialStats && initialAsados) return
     Promise.all([getEstadisticas(), getAsados()])
       .then(([s, a]) => {
         setStats(s)
@@ -93,7 +100,7 @@ export function EstadisticasContent() {
       })
       .catch(() => setError('No pudimos construir el resumen.'))
       .finally(() => setLoading(false))
-  }, [])
+  }, [initialStats, initialAsados])
 
   if (loading) {
     return (

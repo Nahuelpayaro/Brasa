@@ -1,5 +1,8 @@
-import { supabase } from '@/lib/supabase'
+import { supabase as browserClient } from '@/lib/supabase'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Asado } from '@/lib/types'
+
+type Client = SupabaseClient
 
 interface AsistenteRow {
   nombre: string
@@ -50,8 +53,8 @@ function mapToAsado(row: {
   }
 }
 
-export async function getAsados(): Promise<Asado[]> {
-  const { data, error } = await supabase
+export async function getAsados(client: Client = browserClient): Promise<Asado[]> {
+  const { data, error } = await client
     .from('asados')
     .select('*, asistentes(nombre)')
     .order('numero', { ascending: false })
@@ -60,8 +63,8 @@ export async function getAsados(): Promise<Asado[]> {
   return (data ?? []).map(mapToAsado)
 }
 
-export async function getAsadoById(id: string): Promise<Asado | undefined> {
-  const { data, error } = await supabase
+export async function getAsadoById(id: string, client: Client = browserClient): Promise<Asado | undefined> {
+  const { data, error } = await client
     .from('asados')
     .select('*, asistentes(nombre)')
     .eq('id', id)
@@ -76,7 +79,7 @@ export async function getAsadoById(id: string): Promise<Asado | undefined> {
 }
 
 export async function getNextNumero(): Promise<number> {
-  const { data, error } = await supabase
+  const { data, error } = await browserClient
     .from('asados')
     .select('numero')
     .order('numero', { ascending: false })
@@ -92,7 +95,7 @@ export async function getNextNumero(): Promise<number> {
 }
 
 export async function saveAsado(asado: Asado, ownerId?: string): Promise<void> {
-  const { error: asadoError } = await supabase.from('asados').insert({
+  const { error: asadoError } = await browserClient.from('asados').insert({
     id: asado.id,
     numero: asado.numero,
     fecha: asado.fecha,
@@ -108,13 +111,13 @@ export async function saveAsado(asado: Asado, ownerId?: string): Promise<void> {
 
   if (asado.asistentes.length === 0) return
 
-  const { error: asistentesError } = await supabase
+  const { error: asistentesError } = await browserClient
     .from('asistentes')
     .insert(asado.asistentes.map((nombre) => ({ asado_id: asado.id, nombre })))
 
   if (!asistentesError) return
 
-  await supabase.from('asados').delete().eq('id', asado.id)
+  await browserClient.from('asados').delete().eq('id', asado.id)
   throw asistentesError
 }
 
@@ -124,14 +127,14 @@ export async function updateAsado(updatedAsado: Asado): Promise<void> {
     throw new Error('El asado que intentás actualizar ya no existe')
   }
 
-  const { data: asistentesPrevios, error: asistentesPreviosError } = await supabase
+  const { data: asistentesPrevios, error: asistentesPreviosError } = await browserClient
     .from('asistentes')
     .select('nombre')
     .eq('asado_id', updatedAsado.id)
 
   if (asistentesPreviosError) throw asistentesPreviosError
 
-  const { error: asadoError } = await supabase
+  const { error: asadoError } = await browserClient
     .from('asados')
     .update({
       numero: updatedAsado.numero,
@@ -145,7 +148,7 @@ export async function updateAsado(updatedAsado: Asado): Promise<void> {
 
   if (asadoError) throw asadoError
 
-  const { error: deleteError } = await supabase
+  const { error: deleteError } = await browserClient
     .from('asistentes')
     .delete()
     .eq('asado_id', updatedAsado.id)
@@ -157,7 +160,7 @@ export async function updateAsado(updatedAsado: Asado): Promise<void> {
 
   if (updatedAsado.asistentes.length === 0) return
 
-  const { error: asistentesError } = await supabase
+  const { error: asistentesError } = await browserClient
     .from('asistentes')
     .insert(updatedAsado.asistentes.map((nombre) => ({ asado_id: updatedAsado.id, nombre })))
 
@@ -168,18 +171,18 @@ export async function updateAsado(updatedAsado: Asado): Promise<void> {
 }
 
 export async function deleteAsado(id: string): Promise<void> {
-  const { error: asistentesError } = await supabase.from('asistentes').delete().eq('asado_id', id)
+  const { error: asistentesError } = await browserClient.from('asistentes').delete().eq('asado_id', id)
   if (asistentesError) throw asistentesError
 
-  const { error: gastosError } = await supabase.from('gastos').delete().eq('asado_id', id)
+  const { error: gastosError } = await browserClient.from('gastos').delete().eq('asado_id', id)
   if (gastosError) throw gastosError
 
-  const { error } = await supabase.from('asados').delete().eq('id', id)
+  const { error } = await browserClient.from('asados').delete().eq('id', id)
   if (error) throw error
 }
 
 export async function getGastos(asadoId: string): Promise<{ id: string; nombre: string; monto_total: number }[]> {
-  const { data, error } = await supabase
+  const { data, error } = await browserClient
     .from('gastos')
     .select('id, nombre, monto_total')
     .eq('asado_id', asadoId)
@@ -189,19 +192,19 @@ export async function getGastos(asadoId: string): Promise<{ id: string; nombre: 
 }
 
 export async function saveGastos(asadoId: string, gastos: { nombre: string; monto: number }[]): Promise<void> {
-  const { data: gastosPrevios, error: gastosPreviosError } = await supabase
+  const { data: gastosPrevios, error: gastosPreviosError } = await browserClient
     .from('gastos')
     .select('id, nombre, monto_total')
     .eq('asado_id', asadoId)
 
   if (gastosPreviosError) throw gastosPreviosError
 
-  const { error: deleteError } = await supabase.from('gastos').delete().eq('asado_id', asadoId)
+  const { error: deleteError } = await browserClient.from('gastos').delete().eq('asado_id', asadoId)
   if (deleteError) throw deleteError
 
   if (gastos.length === 0) return
 
-  const { error } = await supabase
+  const { error } = await browserClient
     .from('gastos')
     .insert(gastos.map((gasto) => ({ asado_id: asadoId, nombre: gasto.nombre, monto_total: gasto.monto })))
 
@@ -212,7 +215,7 @@ export async function saveGastos(asadoId: string, gastos: { nombre: string; mont
 }
 
 export async function getNombresAsistentes(): Promise<string[]> {
-  const { data, error } = await supabase.from('asistentes').select('nombre').order('nombre').limit(500)
+  const { data, error } = await browserClient.from('asistentes').select('nombre').order('nombre').limit(500)
 
   if (error) return []
 
@@ -229,7 +232,7 @@ export async function getNombresAsistentes(): Promise<string[]> {
 }
 
 export async function getLugaresAsados(): Promise<string[]> {
-  const { data, error } = await supabase.from('asados').select('lugar').order('lugar').limit(500)
+  const { data, error } = await browserClient.from('asados').select('lugar').order('lugar').limit(500)
 
   if (error) return []
 
@@ -246,7 +249,7 @@ export async function getLugaresAsados(): Promise<string[]> {
 }
 
 async function restoreAsadoSnapshot(asado: Asado, asistentes: AsistenteRow[]): Promise<void> {
-  await supabase
+  await browserClient
     .from('asados')
     .update({
       numero: asado.numero,
@@ -258,21 +261,21 @@ async function restoreAsadoSnapshot(asado: Asado, asistentes: AsistenteRow[]): P
     })
     .eq('id', asado.id)
 
-  await supabase.from('asistentes').delete().eq('asado_id', asado.id)
+  await browserClient.from('asistentes').delete().eq('asado_id', asado.id)
 
   if (asistentes.length === 0) return
 
-  await supabase
+  await browserClient
     .from('asistentes')
     .insert(asistentes.map((asistente) => ({ asado_id: asado.id, nombre: asistente.nombre })))
 }
 
 async function restoreGastosSnapshot(asadoId: string, gastos: GastoRow[]): Promise<void> {
-  await supabase.from('gastos').delete().eq('asado_id', asadoId)
+  await browserClient.from('gastos').delete().eq('asado_id', asadoId)
 
   if (gastos.length === 0) return
 
-  await supabase.from('gastos').insert(
+  await browserClient.from('gastos').insert(
     gastos.map((gasto) => ({
       id: gasto.id,
       asado_id: asadoId,

@@ -7,12 +7,13 @@ import { getEstadisticas } from '@/lib/estadisticas-service'
 import { formatearMoneda } from '@/lib/utils'
 import type { EstadisticasData } from '@/lib/types'
 
-export function HomeStatsCard() {
-  const [stats, setStats] = useState<EstadisticasData | null>(null)
+export function HomeStatsCard({ initialStats }: { initialStats?: EstadisticasData | null }) {
+  const [stats, setStats] = useState<EstadisticasData | null>(initialStats ?? null)
 
   useEffect(() => {
+    if (initialStats) return
     getEstadisticas().then(setStats).catch(() => {})
-  }, [])
+  }, [initialStats])
 
   const asistenteFrecuente = stats?.rankingAsistentes[0]?.nombre ?? 'Todavia sin ranking'
 

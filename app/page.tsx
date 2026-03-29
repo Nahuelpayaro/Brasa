@@ -3,8 +3,23 @@ import { AsadosList } from '@/components/asados-list'
 import { HomeStatsCard } from '@/components/home-stats-card'
 import { NewAsadoFab } from '@/components/new-asado-fab'
 import { PageShell } from '@/components/page-shell'
+import { createSupabaseServerClient } from '@/lib/supabase-server'
+import { getAsados } from '@/lib/asados-repository'
+import { getEstadisticas } from '@/lib/estadisticas-service'
+import type { Asado, EstadisticasData } from '@/lib/types'
 
-export default function HomePage() {
+export default async function HomePage() {
+  let asados: Asado[] = []
+  let stats: EstadisticasData | null = null
+
+  try {
+    const supabase = await createSupabaseServerClient()
+    asados = await getAsados(supabase)
+    stats = await getEstadisticas(asados)
+  } catch {
+    // Falls back to client-side fetch in each component
+  }
+
   return (
     <PageShell>
       <section className="mb-8">
@@ -14,7 +29,7 @@ export default function HomePage() {
         <p className="font-medium text-on-surface-variant">El fuego ya está pidiendo pista.</p>
       </section>
 
-      <HomeStatsCard />
+      <HomeStatsCard initialStats={stats} />
 
       <section id="lista-asados" className="scroll-mt-28">
         <div className="mb-6 flex items-end justify-between px-1">
@@ -26,7 +41,7 @@ export default function HomePage() {
             Ver todos
           </Link>
         </div>
-        <AsadosList />
+        <AsadosList initialAsados={asados} />
       </section>
 
       <NewAsadoFab />
