@@ -3,11 +3,8 @@ import { AsadosList } from '@/components/asados-list'
 import { HomeStatsCard } from '@/components/home-stats-card'
 import { NewAsadoFab } from '@/components/new-asado-fab'
 import { PageShell } from '@/components/page-shell'
-import { getAsados } from '@/lib/asados-store'
 
-export default async function HomePage() {
-  const initialAsados = await getAsados().catch(() => [])
-
+export default function HomePage() {
   return (
     <PageShell>
       <section className="mb-8">
@@ -29,7 +26,7 @@ export default async function HomePage() {
             Ver todos
           </Link>
         </div>
-        <AsadosList initialAsados={initialAsados} />
+        <AsadosList />
       </section>
 
       <NewAsadoFab />
