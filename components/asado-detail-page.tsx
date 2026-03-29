@@ -81,7 +81,7 @@ export function AsadoDetailPage({
 }: AsadoDetailPageProps) {
   const router = useRouter()
   const [asado, setAsado] = useState<Asado | null>(initialAsado)
-  const [isLoading, setIsLoading] = useState(false)
+  const [isLoading, setIsLoading] = useState(initialAsado === null && initialLoadError === null)
   const [loadError, setLoadError] = useState<string | null>(initialLoadError)
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number | null>(null)
   const closeLightboxRef = useRef<HTMLButtonElement>(null)
@@ -193,6 +193,13 @@ export function AsadoDetailPage({
         setIsLoading(false)
       })
   }, [asadoId])
+
+  useEffect(() => {
+    if (initialAsado === null && initialLoadError === null) {
+      loadAsado()
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const handleDelete = async () => {
     if (!asado) return

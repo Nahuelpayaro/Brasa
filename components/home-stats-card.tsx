@@ -1,10 +1,18 @@
+'use client'
+
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { TrendingUp } from 'lucide-react'
 import { getEstadisticas } from '@/lib/estadisticas-service'
 import { formatearMoneda } from '@/lib/utils'
+import type { EstadisticasData } from '@/lib/types'
 
-export async function HomeStatsCard() {
-  const stats = await getEstadisticas().catch(() => null)
+export function HomeStatsCard() {
+  const [stats, setStats] = useState<EstadisticasData | null>(null)
+
+  useEffect(() => {
+    getEstadisticas().then(setStats).catch(() => {})
+  }, [])
 
   const asistenteFrecuente = stats?.rankingAsistentes[0]?.nombre ?? 'Todavia sin ranking'
 
