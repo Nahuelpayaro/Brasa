@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Suspense } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useScroll, useTransform, motion, useReducedMotion } from 'framer-motion'
 import { Flame, LogOut, User } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { useAuthSession, signOut } from '@/lib/auth/hooks'
 import { ThemeToggle } from '@/components/theme-toggle'
 import {
   DropdownMenu,
@@ -17,21 +17,14 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 
-export function Header() {
+function HeaderContent() {
   const router = useRouter()
   const shouldReduceMotion = useReducedMotion()
   const { scrollY } = useScroll()
-  const [nombre, setNombre] = useState<string | null>(null)
-
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      const meta = data.user?.user_metadata
-      setNombre(meta?.nombre ?? meta?.email ?? null)
-    })
-  }, [])
+  const { session, isAuthenticated } = useAuthSession()
 
   async function handleLogout() {
-    await supabase.auth.signOut()
+    await signOut()
     router.push('/login')
     router.refresh()
   }
@@ -46,6 +39,8 @@ export function Header() {
       '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)',
     ]
   )
+
+  const userName = session?.user?.name || session?.user?.email || null
 
   return (
     <motion.header
@@ -83,7 +78,7 @@ export function Header() {
         </Link>
         <div className="flex items-center gap-1">
           <ThemeToggle />
-          {nombre && (
+          {isAuthenticated && userName && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
@@ -95,7 +90,7 @@ export function Header() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
                 <DropdownMenuLabel className="font-normal">
-                  <p className="text-sm font-semibold text-foreground">{nombre}</p>
+                  <p className="text-sm font-semibold text-foreground">{userName}</p>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -111,5 +106,13 @@ export function Header() {
         </div>
       </div>
     </motion.header>
+  )
+}
+
+export function Header() {
+  return (
+    <Suspense fallback={null}>
+      <HeaderContent />
+    </Suspense>
   )
 }

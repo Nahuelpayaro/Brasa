@@ -4,20 +4,15 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Flame } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { signUp } from '@/lib/auth/hooks'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-
-function normalizarUsername(value: string) {
-  return value.toLowerCase().replace(/[^a-z0-9_]/g, '')
-}
 
 export default function RegistroPage() {
   const router = useRouter()
 
   const [nombre, setNombre] = useState('')
-  const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -27,11 +22,6 @@ export default function RegistroPage() {
     e.preventDefault()
     setError(null)
 
-    if (username.length < 3) {
-      setError('El username debe tener al menos 3 caracteres.')
-      return
-    }
-
     if (password.length < 6) {
       setError('La contraseña debe tener al menos 6 caracteres.')
       return
@@ -39,29 +29,30 @@ export default function RegistroPage() {
 
     setLoading(true)
 
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          nombre: nombre.trim(),
-          username: username.trim(),
-        },
-      },
-    })
+    try {
+      const result = await signUp({
+        email,
+        password,
+        name: nombre.trim(),
+      })
 
-    if (error) {
-      if (error.message.includes('already registered')) {
-        setError('Ya existe una cuenta con ese email.')
-      } else {
-        setError('No pudimos crear tu cuenta. Intentá de nuevo.')
+      if (result.error) {
+        const errorMessage = result.error.message || ''
+        if (errorMessage.includes('already registered') || errorMessage.includes('email')) {
+          setError('Ya existe una cuenta con ese email.')
+        } else {
+          setError('No pudimos crear tu cuenta. Intentá de nuevo.')
+        }
+        setLoading(false)
+        return
       }
-      setLoading(false)
-      return
-    }
 
-    router.push('/')
-    router.refresh()
+      router.push('/')
+      router.refresh()
+    } catch {
+      setError('No pudimos crear tu cuenta. Intentá de nuevo.')
+      setLoading(false)
+    }
   }
 
   return (
@@ -94,26 +85,6 @@ export default function RegistroPage() {
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
               />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="username">Username</Label>
-              <div className="flex items-center gap-0">
-                <span className="flex h-10 items-center rounded-l-md border border-r-0 border-input bg-muted px-3 text-sm text-muted-foreground">
-                  @
-                </span>
-                <Input
-                  id="username"
-                  type="text"
-                  placeholder="juanperez"
-                  autoComplete="username"
-                  required
-                  className="rounded-l-none"
-                  value={username}
-                  onChange={(e) => setUsername(normalizarUsername(e.target.value))}
-                />
-              </div>
-              <p className="text-xs text-muted-foreground">Solo letras minúsculas, números y _</p>
             </div>
 
             <div className="flex flex-col gap-1.5">

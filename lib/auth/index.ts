@@ -1,0 +1,7 @@
+export { auth } from './instance'
+export { db, pool } from './db'
+export * from './schema'
+export { authClient, signInWithEmail, signUpWithEmail } from './client'
+export { useAuthSession, signIn, signUp, signOut, getUserFromSession } from './hooks'
+export { getCurrentUser, requireAuth } from './server'
+export type { Session, User } from './client'

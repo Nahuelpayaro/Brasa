@@ -4,7 +4,7 @@ import { Suspense, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Flame } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { signIn } from '@/lib/auth/hooks'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -24,16 +24,21 @@ function LoginForm() {
     setError(null)
     setLoading(true)
 
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    try {
+      const result = await signIn({ email, password })
 
-    if (error) {
-      setError('Email o contraseña incorrectos.')
+      if (result.error) {
+        setError('Email o contraseña incorrectos.')
+        setLoading(false)
+        return
+      }
+
+      router.push(redirect)
+      router.refresh()
+    } catch {
+      setError('Ocurrió un error. Intentá de nuevo.')
       setLoading(false)
-      return
     }
-
-    router.push(redirect)
-    router.refresh()
   }
 
   return (
