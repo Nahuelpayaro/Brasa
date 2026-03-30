@@ -8,6 +8,20 @@
       "when": 1774818383999,
       "tag": "0000_great_speed",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1774821858771,
+      "tag": "0001_closed_skaar",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1774822077783,
+      "tag": "0002_slim_longshot",
+      "breakpoints": true
     }
   ]
 }

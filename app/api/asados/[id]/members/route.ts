@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
+import { getCurrentUser } from '@/lib/auth/server'
 import { getErrorMessage } from '@/lib/utils'
 
 export async function GET(
@@ -8,10 +9,10 @@ export async function GET(
 ) {
   try {
     const { id } = await params
-    const supabase = await createSupabaseServerClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = await getCurrentUser()
     if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
 
+    const supabase = await createSupabaseServerClient()
     const { data, error } = await supabase
       .from('asado_members')
       .select('user_id, joined_at, profiles(nombre, username)')
@@ -41,10 +42,10 @@ export async function POST(
 ) {
   try {
     const { id } = await params
-    const supabase = await createSupabaseServerClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = await getCurrentUser()
     if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
 
+    const supabase = await createSupabaseServerClient()
     const { data: asado } = await supabase
       .from('asados')
       .select('owner_id')
@@ -105,10 +106,10 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params
-    const supabase = await createSupabaseServerClient()
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = await getCurrentUser()
     if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
 
+    const supabase = await createSupabaseServerClient()
     const { data: asado } = await supabase
       .from('asados')
       .select('owner_id')

@@ -14,6 +14,7 @@ import {
   IceCream,
   Link2,
   MessageCircle,
+  Pencil,
   Pizza,
   Plus,
   PlusCircle,
@@ -21,6 +22,7 @@ import {
   Save,
   Share2,
   SlidersHorizontal,
+  Trash2,
   UserPlus,
   UtensilsCrossed,
 } from 'lucide-react'
@@ -42,6 +44,8 @@ import {
   getNombresContactoYAsistentes,
   saveAliasContacto,
   saveDivision,
+  updateDivision,
+  deleteDivision,
 } from '@/lib/asados-store'
 import {
   calcularLiquidacion,
@@ -186,6 +190,8 @@ export function StandaloneDivisora({
   )
   const linkedAsado = activeDivision?.asadoId ? asadosPorId[activeDivision.asadoId] : undefined
   const isViewingSavedDivision = activeDivision !== null
+  // We're in read-only mode when viewing a saved division that's not being edited
+  const isReadOnly = Boolean(hasSavedDivision && activeDivision && currentStep !== 0)
 
   const canContinue =
     (currentStep === 0 && validationErrors.length === 0) ||
@@ -240,6 +246,36 @@ export function StandaloneDivisora({
     setHasSavedDivision(false)
   }
 
+  const editDivision = (division: Division) => {
+    setActiveDivision(division)
+    setMode('wizard')
+    setCurrentStep(0)
+    setParticipantes(
+      division.participantes.map((participante) => ({
+        id: participante.id,
+        nombre: participante.nombre,
+        monto: String(participante.monto),
+      }))
+    )
+    setDivisionName(division.nombre)
+    setSelectedAsadoId(division.asadoId ?? 'none')
+    setAliasDrafts({})
+    setHasSavedDivision(true)
+  }
+
+  const handleDeleteDivision = async (divisionId: string) => {
+    if (!confirm('¿Estás seguro de que querés eliminar esta división?')) {
+      return
+    }
+    try {
+      await deleteDivision(divisionId)
+      setDivisiones((prev) => prev.filter((d) => d.id !== divisionId))
+      toast.success('División eliminada')
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, 'No se pudo eliminar la división'))
+    }
+  }
+
   const addParticipante = () => {
     setParticipantes((prev) => [...prev, { id: crypto.randomUUID(), nombre: '', monto: '' }])
   }
@@ -285,6 +321,27 @@ export function StandaloneDivisora({
   }
 
   const handleSaveDivision = async () => {
+    if (hasSavedDivision && activeDivision) {
+      // Update existing division
+      setIsSavingDivision(true)
+      try {
+        await updateDivision(activeDivision.id, {
+          nombre: divisionName.trim() || getDivisionNombre(),
+          total,
+          participantes: participantesNormalizados.map(({ id, nombre, monto }) => ({ id, nombre, monto })),
+        })
+        toast.success('División actualizada')
+        setMode('welcome')
+        setActiveDivision(null)
+        startTransition(() => loadData())
+      } catch (error: unknown) {
+        toast.error(getErrorMessage(error, 'No se pudo actualizar la división'))
+      } finally {
+        setIsSavingDivision(false)
+      }
+      return
+    }
+
     if (hasSavedDivision) {
       setMode('welcome')
       setActiveDivision(null)
@@ -423,6 +480,32 @@ export function StandaloneDivisora({
                         <Copy className="mr-1 h-3.5 w-3.5" />
                         Duplicar
                       </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 rounded-full text-xs text-on-surface-variant"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          editDivision(division)
+                        }}
+                      >
+                        <Pencil className="mr-1 h-3.5 w-3.5" />
+                        Editar
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 rounded-full text-xs text-destructive"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleDeleteDivision(division.id)
+                        }}
+                      >
+                        <Trash2 className="mr-1 h-3.5 w-3.5" />
+                        Eliminar
+                      </Button>
                     </div>
                   </div>
                 )
@@ -498,7 +581,7 @@ export function StandaloneDivisora({
                     onChange={(event) => setDivisionName(event.target.value)}
                     className="h-11 rounded-lg"
                     placeholder="Cumple de Nico, previa del sábado..."
-                    disabled={isViewingSavedDivision}
+                    disabled={isReadOnly}
                   />
                 </div>
 
@@ -523,7 +606,7 @@ export function StandaloneDivisora({
                           onChange={(value) => updateParticipante(participante.id, { nombre: value })}
                           opciones={nombresSugeridos}
                           placeholder="Nombre"
-                          disabled={isViewingSavedDivision}
+                          disabled={isReadOnly}
                         />
                         <div className="relative">
                           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
@@ -534,7 +617,7 @@ export function StandaloneDivisora({
                             onChange={(event) => updateParticipante(participante.id, { monto: event.target.value })}
                             className="h-11 rounded-lg pl-7"
                             placeholder="0"
-                            disabled={isViewingSavedDivision}
+                            disabled={isReadOnly}
                           />
                         </div>
                       </div>
@@ -756,7 +839,7 @@ export function StandaloneDivisora({
                   <Select
                     value={selectedAsadoId}
                     onValueChange={setSelectedAsadoId}
-                    disabled={isViewingSavedDivision}
+                    disabled={isReadOnly}
                   >
                     <SelectTrigger className="h-11 w-full rounded-lg bg-background">
                       <SelectValue placeholder="Elegí un asado" />
@@ -781,6 +864,11 @@ export function StandaloneDivisora({
                     <>
                       <CheckCircle2 className="h-4 w-4" />
                       Volver al historial
+                    </>
+                  ) : hasSavedDivision && activeDivision ? (
+                    <>
+                      <ReceiptText className="h-4 w-4" />
+                      Actualizar división
                     </>
                   ) : hasSavedDivision ? (
                     <>

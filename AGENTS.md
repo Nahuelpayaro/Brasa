@@ -8,7 +8,8 @@ Usuario objetivo: argentinos 20-40 años, tech-savvy medio.
 
 ## Stack
 - Next.js 16 con App Router
-- Supabase (base de datos + almacenamiento de fotos, sin auth)
+- Supabase (base de datos + almacenamiento de fotos)
+- **Better Auth** para autenticación
 - Tailwind CSS v4 + shadcn/ui
 - TypeScript (strict mode habilitado, no ignorar errores de build)
 - pnpm
@@ -20,23 +21,41 @@ Usuario objetivo: argentinos 20-40 años, tech-savvy medio.
 
 ## Arquitectura
 
+**Para detalles completos ver:**
+- [[docs/graph/index|Conocimiento interconectado]]
+- [[.agents/skills/architecture/SKILL|Skill: Architecture]]
+- [[.agents/skills/data-layer/SKILL|Skill: Data Layer]]
+
 ### Capas principales
-- **`lib/asados-store.ts`** — toda la lógica de acceso a Supabase. Funciones: `getAsados`, `getAsadoById`, `getNextNumero`, `saveAsado`, `updateAsado`, `deleteAsado`, `getGastos`, `saveGastos`, `getEstadisticas`. Mantener estos nombres.
+- **`lib/asados-store.ts`** — lógica de acceso para Client Components. Funciones: `getAsados`, `getAsadoById`, `getNextNumero`, `saveAsado`, `updateAsado`, `deleteAsado`, `getGastos`, `saveGastos`, `getEstadisticas`. **Solo usa API routes, no accede directo a DB.**
+- **`lib/*-repository.ts`** — acceso directo a Supabase. Recibe el cliente como parámetro.
 - **`lib/types.ts`** — tipos TypeScript globales.
-- **`lib/supabase.ts`** — cliente Supabase con anon key.
+- **`lib/supabase.ts`** — cliente Supabase browser (para Client Components).
+- **`lib/supabase-server.ts`** — factory de cliente Supabase server.
 - **`lib/utils.ts`** — helpers: `cn()` para merge de clases, `formatearFecha()` para parsear fechas sin problemas de timezone.
 
 ### Patrón de componentes
-Los Server Components (`app/page.tsx`, `app/nuevo/page.tsx`) solo renderizan layout + componentes hijos. Los Client Components (`'use client'`) hacen los fetches directamente a las funciones de `asados-store.ts` mediante `useEffect`. No hay API routes intermedias para datos (salvo `/api/upload` para fotos).
+- **Server Components** (`app/page.tsx`) → usan repository directo con server client
+- **Client Components** (`'use client'`) → usan `asados-store.ts` que delega a API routes
+- **API Routes** (`app/api/*`) → validan, crean server client, llaman a repository
 
 ### Fotos
 Las fotos se suben a Supabase Storage via `POST /api/upload` (recibe `FormData`, retorna `{ urls: string[] }`). Las URLs se guardan como array en la columna `fotos` de la tabla `asados`.
 
 ### Base de datos (Supabase)
+
+**Schema completo ver:** [[docs/graph/nodes/database|Database Schema]]
+
 ```
-asados:     id (UUID), numero (INT UNIQUE), fecha (DATE), lugar, notas, fotos (TEXT[]), monto_total (NUMERIC), created_at
-asistentes: id, asado_id (FK → asados, CASCADE DELETE), nombre
-gastos:     id, asado_id (FK → asados, CASCADE DELETE), nombre, monto_total (NUMERIC)
+asados:       id (UUID), numero (INT UNIQUE), fecha (DATE), lugar, notas, fotos (TEXT[]), 
+              monto_total (NUMERIC), owner_id (FK → auth.users), created_at
+asistentes:   id, asado_id (FK → asados, CASCADE DELETE), nombre
+gastos:       id, asado_id (FK → asados, CASCADE DELETE), nombre, monto_total (NUMERIC), created_by (FK → auth.users)
+contactos:    id, nombre (UNIQUE), alias, created_at
+divisiones:   id, nombre, total (NUMERIC), asado_id (FK → asados), created_at
+division_participantes: id, division_id (FK → divisiones, CASCADE DELETE), nombre, monto
+profiles:     id (FK → auth.users), nombre, username (UNIQUE), created_at
+asado_members: asado_id (FK → asados), user_id (FK → auth.users), invited_by, joined_at (PK: asado_id, user_id)
 ```
 
 ### Separación de conceptos importante
@@ -44,6 +63,9 @@ gastos:     id, asado_id (FK → asados, CASCADE DELETE), nombre, monto_total (N
 - Tabla `gastos` = desglose por persona para la **divisora de gastos**. Registra quién puso cuánto del gasto total del grupo (puede incluir bebidas, postre, extras). Son dos conceptos distintos que NO se deben mezclar.
 
 Los queries usan joins: `.select('*, asistentes(nombre), gastos(id, nombre, monto_total)')`.
+
+### Auth con Better Auth
+El proyecto usa Better Auth (ver [[docs/better-auth/MIGRATION-SUPABASE-BETTER-AUTH]]). RLS habilitado en todas las tablas.
 
 ## Rutas existentes (no romper)
 - `/` — lista de asados
@@ -69,3 +91,15 @@ Los queries usan joins: `.select('*, asistentes(nombre), gastos(id, nombre, mont
 ## Limitaciones conocidas
 - `getEstadisticas()` trae todos los asados para calcular stats (no escala a miles de registros, aceptable para el uso actual)
 - `getNextNumero()` puede tener race condition con concurrencia simultánea (mitigado con UNIQUE constraint en `numero`)
+
+## Knowledge Graph
+
+Ver `docs/graph/index.md` para el mapa de conocimiento interconectado.
+
+### Skills Disponibles
+- `.agents/skills/architecture/SKILL.md` — patrón arquitectónico
+- `.agents/skills/data-layer/SKILL.md` — patrón de datos
+- `.agents/skills/frontend-design/SKILL.md` — diseño de interfaces
+- `.agents/skills/vercel-react-best-practices/SKILL.md` — performance en React
+- `.agents/skills/web-design-guidelines/SKILL.md` — accesibilidad y UX
+- `.agents/skills/knowledge-sync/SKILL.md` — mantener knowledge graph actualizado
