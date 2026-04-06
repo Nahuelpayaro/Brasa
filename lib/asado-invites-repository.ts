@@ -105,7 +105,7 @@ export async function claimParticipantFromGroupInvite(
   input: { token: string; participantId: string },
   db: InvitesDbClient = prisma,
 ) {
-  return db.$transaction(async (tx: typeof prisma) => {
+  return db.$transaction(async (tx) => {
     const invite = await tx.asadoInvite.findUnique({
       where: { token: input.token },
       include: {
