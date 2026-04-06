@@ -1,5 +1,7 @@
 import 'server-only'
 
+import type { Prisma } from '@prisma/client'
+
 import { listAsadoMembers } from '@/lib/asado-members-repository'
 import { listAsadoPhotos } from '@/lib/asado-photos-repository'
 import { listAsadoSplitExpenses, saveAsadoSplitExpenses } from '@/lib/gastos-prisma-repository'
@@ -9,6 +11,7 @@ import type { Asado } from '@/lib/types'
 import { normalizarNombre } from '@/lib/utils'
 
 type AsadosDbClient = typeof prisma
+type AsadosMutationClient = typeof prisma | Prisma.TransactionClient
 
 export type AsadoDetailRecord = Asado & {
   participants: {
@@ -119,7 +122,7 @@ type ExistingParticipant = {
 async function syncAsadoParticipants(
   asadoId: string,
   asistentes: string[],
-  db: AsadosDbClient = prisma,
+  db: AsadosMutationClient = prisma,
 ) {
   const normalizedNames = normalizeParticipantNames(asistentes)
   const desiredNamesByKey = new Map(normalizedNames.map((nombre) => [nombre.toLowerCase(), nombre] as const))
@@ -421,7 +424,7 @@ export async function saveAsado(
   _client?: unknown,
   db: AsadosDbClient = prisma,
 ): Promise<void> {
-  await db.$transaction(async (tx) => {
+  await db.$transaction(async (tx: Prisma.TransactionClient) => {
     await tx.asado.create({
       data: {
         id: asado.id,
@@ -434,12 +437,12 @@ export async function saveAsado(
       },
     })
 
-    await syncAsadoParticipants(asado.id, asado.asistentes, tx as AsadosDbClient)
+    await syncAsadoParticipants(asado.id, asado.asistentes, tx)
   })
 }
 
 export async function updateAsado(updatedAsado: Asado, _client?: unknown, db: AsadosDbClient = prisma): Promise<void> {
-  await db.$transaction(async (tx) => {
+  await db.$transaction(async (tx: Prisma.TransactionClient) => {
     const existing = await tx.asado.findUnique({
       where: { id: updatedAsado.id },
       select: { id: true },
@@ -460,7 +463,7 @@ export async function updateAsado(updatedAsado: Asado, _client?: unknown, db: As
       },
     })
 
-    await syncAsadoParticipants(updatedAsado.id, updatedAsado.asistentes, tx as AsadosDbClient)
+    await syncAsadoParticipants(updatedAsado.id, updatedAsado.asistentes, tx)
   })
 }
 
