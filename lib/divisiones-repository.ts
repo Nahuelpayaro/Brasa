@@ -87,7 +87,7 @@ export async function updateDivision(
     throw new Error('División no encontrada')
   }
 
-  await db.$transaction(async (tx: typeof prisma) => {
+  await db.$transaction(async (tx) => {
     await tx.division.update({
       where: { id },
       data: {

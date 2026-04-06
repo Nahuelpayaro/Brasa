@@ -70,17 +70,25 @@ export async function saveAliasContacto(
   const nombreNormalizado = normalizarNombre(nombre)
   const aliasLimpio = alias.trim()
 
-  await db.contacto.upsert({
+  const existingContacto = await db.contacto.findFirst({
     where: {
-      createdByUserId_nombre: {
-        createdByUserId: userId ?? null,
-        nombre: nombreNormalizado,
-      },
+      nombre: nombreNormalizado,
+      createdByUserId: userId ?? null,
     },
-    update: {
-      alias: aliasLimpio,
-    },
-    create: {
+    select: { id: true },
+  })
+
+  if (existingContacto) {
+    await db.contacto.update({
+      where: { id: existingContacto.id },
+      data: { alias: aliasLimpio },
+    })
+
+    return
+  }
+
+  await db.contacto.create({
+    data: {
       nombre: nombreNormalizado,
       alias: aliasLimpio,
       createdByUserId: userId ?? null,

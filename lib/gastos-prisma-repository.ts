@@ -80,7 +80,7 @@ export async function saveAsadoSplitExpenses(
     }
   }
 
-  await prisma.$transaction(async (tx: typeof prisma) => {
+  await prisma.$transaction(async (tx) => {
     await tx.gasto.deleteMany({
       where: {
         asadoId: input.asadoId,
