@@ -1,296 +1,525 @@
-import { supabase as browserClient } from '@/lib/supabase'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import 'server-only'
+
+import { listAsadoMembers } from '@/lib/asado-members-repository'
+import { listAsadoPhotos } from '@/lib/asado-photos-repository'
+import { listAsadoSplitExpenses, saveAsadoSplitExpenses } from '@/lib/gastos-prisma-repository'
+import { getProfilesByUserIds } from '@/lib/profile-repository'
+import { prisma } from '@/lib/prisma'
 import type { Asado } from '@/lib/types'
+import { normalizarNombre } from '@/lib/utils'
 
-type Client = SupabaseClient
+type AsadosDbClient = typeof prisma
 
-interface AsistenteRow {
-  nombre: string
-}
-
-interface GastoRow {
-  id: string
-  nombre: string
-  monto_total: number
+export type AsadoDetailRecord = Asado & {
+  participants: {
+    id: string
+    nombre: string
+    normalizedName: string | null
+    userId: string | null
+    linkedUsername: string | null
+    linkedNombre: string | null
+    createdAt: string
+    updatedAt: string
+  }[]
+  members: {
+    userId: string
+    nombre: string
+    username: string
+    joinedAt: string
+  }[]
+  photosMeta: {
+    id: string
+    publicId: string
+    assetId: string | null
+    secureUrl: string
+    uploadedByUserId: string | null
+    uploadedByParticipantId: string | null
+    resourceType: string
+    format: string | null
+    width: number | null
+    height: number | null
+    bytes: number | null
+    originalFilename: string | null
+    sortOrder: number
+    createdAt: string
+    updatedAt: string
+  }[]
+  gastos: {
+    id: string
+    nombre: string
+    monto_total: number
+  }[]
+  linkedDivision?: {
+    id: string
+    nombre: string
+    total: number
+    createdAt: string
+    asadoId?: string
+    participantes: {
+      id: string
+      nombre: string
+      monto: number
+    }[]
+  }
 }
 
 function mapToAsado(row: {
   id: string
   numero: number
-  fecha: string
+  fecha: Date
   lugar: string
   notas: string | null
-  fotos: string[] | string | null
-  monto_total: number
-  created_at: string
-  owner_id?: string | null
-  asistentes: { nombre: string }[]
+  montoTotal: { toString(): string } | number
+  createdAt: Date
+  ownerUserId: string | null
+  participants: { nombre: string; createdAt: Date }[]
+  photos: { secureUrl: string; sortOrder: number; createdAt: Date }[]
 }): Asado {
-  let fotos: string[] = []
-
-  if (Array.isArray(row.fotos)) {
-    fotos = row.fotos
-  } else if (typeof row.fotos === 'string' && row.fotos) {
-    try {
-      const parsed = JSON.parse(row.fotos)
-      fotos = Array.isArray(parsed) ? parsed : []
-    } catch {
-      fotos = []
-    }
-  }
-
   return {
     id: row.id,
     numero: row.numero,
-    fecha: row.fecha,
+    fecha: row.fecha.toISOString().slice(0, 10),
     lugar: row.lugar,
     notas: row.notas ?? undefined,
-    fotos,
-    montoTotal: row.monto_total ?? 0,
-    createdAt: row.created_at,
-    asistentes: Array.isArray(row.asistentes) ? row.asistentes.map((asistente) => asistente.nombre) : [],
-    ownerId: row.owner_id ?? undefined,
+    fotos: [...row.photos]
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.getTime() - b.createdAt.getTime())
+      .map((photo) => photo.secureUrl),
+    montoTotal: Number(row.montoTotal),
+    createdAt: row.createdAt.toISOString(),
+    asistentes: row.participants.map((participant) => participant.nombre),
+    ownerId: row.ownerUserId ?? undefined,
   }
 }
 
-export async function getAsados(userId?: string, client: Client = browserClient): Promise<Asado[]> {
-  let query = client.from('asados').select('*, asistentes(nombre)').order('numero', { ascending: false })
-  
-  if (userId) {
-    query = query.eq('owner_id', userId)
-  }
+function normalizeParticipantNames(asistentes: string[]) {
+  const seen = new Set<string>()
 
-  const { data, error } = await query
-
-  if (error) throw error
-  return (data ?? []).map(mapToAsado)
+  return asistentes
+    .map(normalizarNombre)
+    .filter((nombre) => {
+      if (!nombre) return false
+      const key = nombre.toLowerCase()
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
 }
 
-export async function getAsadoById(id: string, userId?: string, client: Client = browserClient): Promise<Asado | undefined> {
-  let query = client.from('asados').select('*, asistentes(nombre)').eq('id', id)
-  
-  if (userId) {
-    query = query.eq('owner_id', userId)
-  }
-
-  const { data, error } = await query.single()
-
-  if (error) {
-    if (error.code === 'PGRST116') return undefined
-    throw error
-  }
-
-  return mapToAsado(data)
+type ExistingParticipant = {
+  id: string
+  userId: string | null
+  nombre: string
+  normalizedName: string | null
+  inviteLinks: { id: string }[]
+  ownedGastos: { id: string }[]
+  divisionEntries: { id: string }[]
+  uploadedPhotos: { id: string }[]
 }
 
-export async function getNextNumero(userId?: string, client: Client = browserClient): Promise<number> {
-  let query = client.from('asados').select('numero').order('numero', { ascending: false }).limit(1)
-  
-  if (userId) {
-    query = query.eq('owner_id', userId)
-  }
+async function syncAsadoParticipants(
+  asadoId: string,
+  asistentes: string[],
+  db: AsadosDbClient = prisma,
+) {
+  const normalizedNames = normalizeParticipantNames(asistentes)
+  const desiredNamesByKey = new Map(normalizedNames.map((nombre) => [nombre.toLowerCase(), nombre] as const))
 
-  const { data, error } = await query.single()
-
-  if (error) {
-    if (error.code === 'PGRST116') return 1
-    throw error
-  }
-
-  return (data?.numero ?? 0) + 1
-}
-
-export async function saveAsado(asado: Asado, ownerId?: string, client: Client = browserClient): Promise<void> {
-  const { error: asadoError } = await client.from('asados').insert({
-    id: asado.id,
-    numero: asado.numero,
-    fecha: asado.fecha,
-    lugar: asado.lugar,
-    notas: asado.notas ?? null,
-    fotos: asado.fotos,
-    monto_total: asado.montoTotal,
-    created_at: asado.createdAt,
-    owner_id: ownerId ?? null,
+  const existingParticipants = await db.asadoParticipant.findMany({
+    where: { asadoId },
+    select: {
+      id: true,
+      userId: true,
+      nombre: true,
+      normalizedName: true,
+      inviteLinks: { select: { id: true }, take: 1 },
+      ownedGastos: { select: { id: true }, take: 1 },
+      divisionEntries: { select: { id: true }, take: 1 },
+      uploadedPhotos: { select: { id: true }, take: 1 },
+    },
   })
 
-  if (asadoError) throw asadoError
+  const typedExistingParticipants = existingParticipants as ExistingParticipant[]
 
-  if (asado.asistentes.length === 0) return
+  const existingByKey = new Map<string, ExistingParticipant>(
+    typedExistingParticipants
+      .filter((participant: ExistingParticipant) => participant.normalizedName !== null)
+      .map((participant: ExistingParticipant) => [participant.normalizedName as string, participant]),
+  )
 
-  const { error: asistentesError } = await client
-    .from('asistentes')
-    .insert(asado.asistentes.map((nombre) => ({ asado_id: asado.id, nombre })))
+  const updates = normalizedNames
+    .map((nombre) => {
+      const key = nombre.toLowerCase()
+      const existing = existingByKey.get(key)
 
-  if (!asistentesError) return
+      if (!existing || existing.nombre === nombre) {
+        return null
+      }
 
-  await client.from('asados').delete().eq('id', asado.id)
-  throw asistentesError
-}
-
-export async function updateAsado(updatedAsado: Asado, client: Client = browserClient): Promise<void> {
-  const previousAsado = await getAsadoById(updatedAsado.id, undefined, client)
-  if (!previousAsado) {
-    throw new Error('El asado que intentás actualizar ya no existe')
-  }
-
-  const { data: asistentesPrevios, error: asistentesPreviosError } = await client
-    .from('asistentes')
-    .select('nombre')
-    .eq('asado_id', updatedAsado.id)
-
-  if (asistentesPreviosError) throw asistentesPreviosError
-
-  const { error: asadoError } = await client
-    .from('asados')
-    .update({
-      numero: updatedAsado.numero,
-      fecha: updatedAsado.fecha,
-      lugar: updatedAsado.lugar,
-      notas: updatedAsado.notas ?? null,
-      fotos: updatedAsado.fotos,
-      monto_total: updatedAsado.montoTotal,
+      return db.asadoParticipant.update({
+        where: { id: existing.id },
+        data: { nombre, normalizedName: key },
+      })
     })
-    .eq('id', updatedAsado.id)
+    .filter(Boolean)
 
-  if (asadoError) throw asadoError
+  const creates = normalizedNames
+    .filter((nombre) => !existingByKey.has(nombre.toLowerCase()))
+    .map((nombre) =>
+      db.asadoParticipant.create({
+        data: {
+          asadoId,
+          nombre,
+          normalizedName: nombre.toLowerCase(),
+        },
+      }),
+    )
 
-  const { error: deleteError } = await client.from('asistentes').delete().eq('asado_id', updatedAsado.id)
+  const deletableParticipants = typedExistingParticipants.filter((participant: ExistingParticipant) => {
+    const key = participant.normalizedName ?? participant.nombre.toLowerCase()
+    const stillWanted = desiredNamesByKey.has(key)
+    const hasProtectedLinks = Boolean(
+      participant.userId ||
+        participant.inviteLinks.length ||
+        participant.ownedGastos.length ||
+        participant.divisionEntries.length ||
+        participant.uploadedPhotos.length,
+    )
 
-  if (deleteError) {
-    await restoreAsadoSnapshot(previousAsado, asistentesPrevios ?? [], client)
-    throw deleteError
+    return !stillWanted && !hasProtectedLinks
+  })
+
+  const deletes = deletableParticipants.map((participant: ExistingParticipant) =>
+    db.asadoParticipant.delete({
+      where: { id: participant.id },
+    }),
+  )
+
+  await Promise.all([...updates, ...creates, ...deletes])
+}
+
+export async function getAsados(userId?: string, _client?: unknown, db: AsadosDbClient = prisma): Promise<Asado[]> {
+  if (!userId) {
+    return []
   }
 
-  if (updatedAsado.asistentes.length === 0) return
+  const asados = await db.asado.findMany({
+    where: {
+      OR: [
+        { ownerUserId: userId },
+        {
+          participants: {
+            some: {
+              userId,
+            },
+          },
+        },
+      ],
+    },
+    orderBy: [{ numero: 'desc' }],
+    include: {
+      participants: {
+        select: { nombre: true, createdAt: true },
+        orderBy: [{ createdAt: 'asc' }],
+      },
+      photos: {
+        select: { secureUrl: true, sortOrder: true, createdAt: true },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      },
+    },
+  })
 
-  const { error: asistentesError } = await client
-    .from('asistentes')
-    .insert(updatedAsado.asistentes.map((nombre) => ({ asado_id: updatedAsado.id, nombre })))
-
-  if (!asistentesError) return
-
-  await restoreAsadoSnapshot(previousAsado, asistentesPrevios ?? [], client)
-  throw asistentesError
+  return asados.map(mapToAsado)
 }
 
-export async function deleteAsado(id: string, client: Client = browserClient): Promise<void> {
-  const { error: asistentesError } = await client.from('asistentes').delete().eq('asado_id', id)
-  if (asistentesError) throw asistentesError
+export async function getAsadoById(
+  id: string,
+  userId?: string,
+  _client?: unknown,
+  db: AsadosDbClient = prisma,
+): Promise<Asado | undefined> {
+  const asado = await db.asado.findFirst({
+    where: userId
+      ? {
+          id,
+          OR: [
+            { ownerUserId: userId },
+            {
+              participants: {
+                some: {
+                  userId,
+                },
+              },
+            },
+          ],
+        }
+      : { id },
+    include: {
+      participants: {
+        select: { nombre: true, createdAt: true },
+        orderBy: [{ createdAt: 'asc' }],
+      },
+      photos: {
+        select: { secureUrl: true, sortOrder: true, createdAt: true },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      },
+    },
+  })
 
-  const { error: gastosError } = await client.from('gastos').delete().eq('asado_id', id)
-  if (gastosError) throw gastosError
-
-  const { error } = await client.from('asados').delete().eq('id', id)
-  if (error) throw error
+  return asado ? mapToAsado(asado) : undefined
 }
 
-export async function getGastos(asadoId: string, client: Client = browserClient): Promise<GastoRow[]> {
-  const { data, error } = await client
-    .from('gastos')
-    .select('id, nombre, monto_total')
-    .eq('asado_id', asadoId)
+export async function getAsadoDetailById(
+  id: string,
+  userId?: string,
+  _client?: unknown,
+  db: AsadosDbClient = prisma,
+): Promise<AsadoDetailRecord | undefined> {
+  const asado = await db.asado.findFirst({
+    where: userId
+      ? {
+          id,
+          OR: [
+            { ownerUserId: userId },
+            {
+              participants: {
+                some: {
+                  userId,
+                },
+              },
+            },
+          ],
+        }
+      : { id },
+    include: {
+      participants: {
+        select: {
+          id: true,
+          nombre: true,
+          normalizedName: true,
+          userId: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+        orderBy: [{ createdAt: 'asc' }],
+      },
+      photos: {
+        select: { secureUrl: true, sortOrder: true, createdAt: true },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      },
+    },
+  })
 
-  if (error) throw error
-  return data ?? []
+  if (!asado) {
+    return undefined
+  }
+
+  const [members, photosMeta, gastos] = await Promise.all([
+    listAsadoMembers(id, db),
+    listAsadoPhotos(id, db),
+    listAsadoSplitExpenses(id, db),
+  ])
+
+  type DetailParticipant = (typeof asado.participants)[number]
+  type DetailPhoto = (typeof photosMeta)[number]
+
+  const linkedUserIds = asado.participants
+    .map((participant: DetailParticipant) => participant.userId)
+    .filter((userId: DetailParticipant['userId']): userId is string => Boolean(userId))
+
+  const profiles = await getProfilesByUserIds(linkedUserIds)
+  type LinkedProfile = (typeof profiles)[number]
+  const profilesByUserId = new Map<string, LinkedProfile>(
+    profiles.map((profile: LinkedProfile) => [profile.userId, profile]),
+  )
+
+  const linkedDivision = await db.division.findFirst({
+    where: { asadoId: id },
+    orderBy: [{ createdAt: 'desc' }],
+    include: {
+      participantes: {
+        select: {
+          id: true,
+          nombre: true,
+          monto: true,
+        },
+        orderBy: [{ createdAt: 'asc' }],
+      },
+    },
+  })
+
+  type LinkedDivision = NonNullable<typeof linkedDivision>
+
+  return {
+    ...mapToAsado(asado),
+    participants: asado.participants.map((participant: DetailParticipant) => {
+      const profile = participant.userId ? profilesByUserId.get(participant.userId) : null
+
+      return {
+        id: participant.id,
+        nombre: participant.nombre,
+        normalizedName: participant.normalizedName,
+        userId: participant.userId,
+        linkedUsername: profile?.username ?? null,
+        linkedNombre: profile?.nombre ?? null,
+        createdAt: participant.createdAt.toISOString(),
+        updatedAt: participant.updatedAt.toISOString(),
+      }
+    }),
+    members,
+    photosMeta: photosMeta.map((photo: DetailPhoto) => ({
+      id: photo.id,
+      publicId: photo.cloudinaryPublicId,
+      assetId: photo.cloudinaryAssetId,
+      secureUrl: photo.secureUrl,
+      uploadedByUserId: photo.uploadedByUserId,
+      uploadedByParticipantId: photo.uploadedByParticipantId,
+      resourceType: photo.resourceType,
+      format: photo.format,
+      width: photo.width,
+      height: photo.height,
+      bytes: photo.bytes,
+      originalFilename: photo.originalFilename,
+      sortOrder: photo.sortOrder,
+      createdAt: photo.createdAt.toISOString(),
+      updatedAt: photo.updatedAt.toISOString(),
+    })),
+    gastos,
+    linkedDivision: linkedDivision
+      ? {
+          id: linkedDivision.id,
+          nombre: linkedDivision.nombre,
+          total: Number(linkedDivision.total),
+          createdAt: linkedDivision.createdAt.toISOString(),
+          asadoId: linkedDivision.asadoId ?? undefined,
+          participantes: linkedDivision.participantes.map((participante: LinkedDivision['participantes'][number]) => ({
+            id: participante.id,
+            nombre: participante.nombre,
+            monto: Number(participante.monto),
+          })),
+        }
+      : undefined,
+  }
+}
+
+export async function getNextNumero(userId?: string, _client?: unknown, db: AsadosDbClient = prisma): Promise<number> {
+  if (!userId) {
+    return 1
+  }
+
+  const lastAsado = await db.asado.findFirst({
+    where: { ownerUserId: userId },
+    orderBy: [{ numero: 'desc' }],
+    select: { numero: true },
+  })
+
+  return (lastAsado?.numero ?? 0) + 1
+}
+
+export async function saveAsado(
+  asado: Asado,
+  ownerId?: string,
+  _client?: unknown,
+  db: AsadosDbClient = prisma,
+): Promise<void> {
+  await db.$transaction(async (tx) => {
+    await tx.asado.create({
+      data: {
+        id: asado.id,
+        numero: asado.numero,
+        fecha: new Date(asado.fecha),
+        lugar: asado.lugar,
+        notas: asado.notas ?? null,
+        montoTotal: asado.montoTotal,
+        ownerUserId: ownerId ?? null,
+      },
+    })
+
+    await syncAsadoParticipants(asado.id, asado.asistentes, tx as AsadosDbClient)
+  })
+}
+
+export async function updateAsado(updatedAsado: Asado, _client?: unknown, db: AsadosDbClient = prisma): Promise<void> {
+  await db.$transaction(async (tx) => {
+    const existing = await tx.asado.findUnique({
+      where: { id: updatedAsado.id },
+      select: { id: true },
+    })
+
+    if (!existing) {
+      throw new Error('El asado que intentás actualizar ya no existe')
+    }
+
+    await tx.asado.update({
+      where: { id: updatedAsado.id },
+      data: {
+        numero: updatedAsado.numero,
+        fecha: new Date(updatedAsado.fecha),
+        lugar: updatedAsado.lugar,
+        notas: updatedAsado.notas ?? null,
+        montoTotal: updatedAsado.montoTotal,
+      },
+    })
+
+    await syncAsadoParticipants(updatedAsado.id, updatedAsado.asistentes, tx as AsadosDbClient)
+  })
+}
+
+export async function deleteAsado(id: string, _client?: unknown, db: AsadosDbClient = prisma): Promise<void> {
+  await db.asado.delete({
+    where: { id },
+  })
+}
+
+export async function getGastos(asadoId: string, _client?: unknown, db: AsadosDbClient = prisma) {
+  return listAsadoSplitExpenses(asadoId, db)
 }
 
 export async function saveGastos(
   asadoId: string,
   gastos: { nombre: string; monto: number }[],
-  client: Client = browserClient
+  _client?: unknown,
+  db: AsadosDbClient = prisma,
 ): Promise<void> {
-  const { data: gastosPrevios, error: gastosPreviosError } = await client
-    .from('gastos')
-    .select('id, nombre, monto_total')
-    .eq('asado_id', asadoId)
-
-  if (gastosPreviosError) throw gastosPreviosError
-
-  const { error: deleteError } = await client.from('gastos').delete().eq('asado_id', asadoId)
-  if (deleteError) throw deleteError
-
-  if (gastos.length === 0) return
-
-  const { error } = await client
-    .from('gastos')
-    .insert(gastos.map((gasto) => ({ asado_id: asadoId, nombre: gasto.nombre, monto_total: gasto.monto })))
-
-  if (!error) return
-
-  await restoreGastosSnapshot(asadoId, gastosPrevios ?? [], client)
-  throw error
+  await saveAsadoSplitExpenses({
+    asadoId,
+    gastos,
+  }, db)
 }
 
-export async function getNombresAsistentes(client: Client = browserClient): Promise<string[]> {
-  const { data, error } = await client.from('asistentes').select('nombre').order('nombre').limit(500)
+export async function getNombresAsistentes(_client?: unknown, db: AsadosDbClient = prisma): Promise<string[]> {
+  const participants = await db.asadoParticipant.findMany({
+    select: { nombre: true },
+    orderBy: [{ nombre: 'asc' }],
+    take: 500,
+  })
 
-  if (error) return []
+  const seen = new Set<string>()
 
-  const vistos = new Set<string>()
-
-  return (data ?? [])
-    .map((row) => row.nombre)
-    .filter((nombre) => {
+  return participants
+    .map((participant: (typeof participants)[number]) => participant.nombre)
+    .filter((nombre: string) => {
       const key = nombre.toLowerCase()
-      if (vistos.has(key)) return false
-      vistos.add(key)
+      if (seen.has(key)) return false
+      seen.add(key)
       return true
     })
 }
 
-export async function getLugaresAsados(client: Client = browserClient): Promise<string[]> {
-  const { data, error } = await client.from('asados').select('lugar').order('lugar').limit(500)
+export async function getLugaresAsados(_client?: unknown, db: AsadosDbClient = prisma): Promise<string[]> {
+  const asados = await db.asado.findMany({
+    select: { lugar: true },
+    orderBy: [{ lugar: 'asc' }],
+    take: 500,
+  })
 
-  if (error) return []
+  const seen = new Set<string>()
 
-  const vistos = new Set<string>()
-
-  return (data ?? [])
-    .map((row) => row.lugar)
-    .filter((lugar) => {
+  return asados
+    .map((asado: (typeof asados)[number]) => asado.lugar)
+    .filter((lugar: string) => {
       const key = lugar.toLowerCase()
-      if (vistos.has(key)) return false
-      vistos.add(key)
+      if (seen.has(key)) return false
+      seen.add(key)
       return true
     })
-}
-
-async function restoreAsadoSnapshot(
-  asado: Asado,
-  asistentes: AsistenteRow[],
-  client: Client = browserClient
-): Promise<void> {
-  await client
-    .from('asados')
-    .update({
-      numero: asado.numero,
-      fecha: asado.fecha,
-      lugar: asado.lugar,
-      notas: asado.notas ?? null,
-      fotos: asado.fotos,
-      monto_total: asado.montoTotal,
-    })
-    .eq('id', asado.id)
-
-  await client.from('asistentes').delete().eq('asado_id', asado.id)
-
-  if (asistentes.length === 0) return
-
-  await client
-    .from('asistentes')
-    .insert(asistentes.map((asistente) => ({ asado_id: asado.id, nombre: asistente.nombre })))
-}
-
-async function restoreGastosSnapshot(
-  asadoId: string,
-  gastos: GastoRow[],
-  client: Client = browserClient
-): Promise<void> {
-  await client.from('gastos').delete().eq('asado_id', asadoId)
-
-  if (gastos.length === 0) return
-
-  await client
-    .from('gastos')
-    .insert(gastos.map((gasto) => ({ id: gasto.id, asado_id: asadoId, nombre: gasto.nombre, monto_total: gasto.monto_total })))
 }

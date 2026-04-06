@@ -1,22 +1,29 @@
-import { supabase } from '@/lib/supabase'
+import 'server-only'
+
 import { getNombresAsistentes } from '@/lib/asados-repository'
+import { prisma } from '@/lib/prisma'
 import type { Contacto } from '@/lib/types'
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { normalizarNombre } from '@/lib/utils'
 
-type Client = SupabaseClient
+type ContactosDbClient = typeof prisma
 
-export async function getContactos(client: Client = supabase): Promise<Contacto[]> {
-  const { data, error } = await client
-    .from('contactos')
-    .select('id, nombre, alias, created_at')
-    .order('nombre')
+export async function getContactos(userId?: string, _client?: unknown, db: ContactosDbClient = prisma): Promise<Contacto[]> {
+  const contactos = await db.contacto.findMany({
+    where: userId ? { createdByUserId: userId } : undefined,
+    orderBy: [{ nombre: 'asc' }],
+    select: {
+      id: true,
+      nombre: true,
+      alias: true,
+      createdAt: true,
+    },
+  })
 
-  if (error) throw error
+  type ContactoRecord = (typeof contactos)[number]
 
   const contactosMap = new Map<string, Contacto>()
 
-  ;(data ?? []).forEach((contacto) => {
+  contactos.forEach((contacto: ContactoRecord) => {
     const nombre = normalizarNombre(contacto.nombre)
     const key = nombre.toLowerCase()
     const existing = contactosMap.get(key)
@@ -26,7 +33,7 @@ export async function getContactos(client: Client = supabase): Promise<Contacto[
         id: contacto.id,
         nombre,
         alias: contacto.alias?.trim() || undefined,
-        createdAt: contacto.created_at,
+        createdAt: contacto.createdAt.toISOString(),
       })
     }
   })
@@ -35,11 +42,13 @@ export async function getContactos(client: Client = supabase): Promise<Contacto[
 }
 
 export async function getNombresContactoYAsistentes(
-  client: Client = supabase
+  userId?: string,
+  _client?: unknown,
+  db: ContactosDbClient = prisma,
 ): Promise<string[]> {
   const [contactos, asistentes] = await Promise.all([
-    getContactos(client),
-    getNombresAsistentes(client),
+    getContactos(userId, undefined, db),
+    getNombresAsistentes(undefined, db),
   ])
   const vistos = new Set<string>()
 
@@ -54,20 +63,27 @@ export async function getNombresContactoYAsistentes(
 export async function saveAliasContacto(
   nombre: string,
   alias: string,
-  client: Client = supabase
+  userId?: string,
+  _client?: unknown,
+  db: ContactosDbClient = prisma,
 ): Promise<void> {
   const nombreNormalizado = normalizarNombre(nombre)
   const aliasLimpio = alias.trim()
 
-  const { error } = await client
-    .from('contactos')
-    .upsert(
-      {
+  await db.contacto.upsert({
+    where: {
+      createdByUserId_nombre: {
+        createdByUserId: userId ?? null,
         nombre: nombreNormalizado,
-        alias: aliasLimpio,
       },
-      { onConflict: 'nombre' }
-    )
-
-  if (error) throw error
+    },
+    update: {
+      alias: aliasLimpio,
+    },
+    create: {
+      nombre: nombreNormalizado,
+      alias: aliasLimpio,
+      createdByUserId: userId ?? null,
+    },
+  })
 }

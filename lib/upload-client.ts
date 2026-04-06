@@ -1,14 +1,30 @@
 'use client'
 
-import { supabase } from '@/lib/supabase'
 import { getErrorMessage } from '@/lib/utils'
 
 export const MAX_UPLOAD_FILES = 8
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10 MB
-const STORAGE_BUCKET = 'fotos'
-
 const ALLOWED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif']
+
+export type UploadedAsadoPhoto = {
+  id: string
+  asadoId: string
+  uploadedByUserId: string | null
+  uploadedByParticipantId: string | null
+  publicId: string
+  assetId: string | null
+  secureUrl: string
+  resourceType: string
+  format: string | null
+  width: number | null
+  height: number | null
+  bytes: number | null
+  originalFilename: string | null
+  sortOrder: number
+  createdAt: string
+  updatedAt: string
+}
 
 const MIME_FROM_EXT: Record<string, string> = {
   jpg: 'image/jpeg',
@@ -43,34 +59,6 @@ function assertFileOk(file: File): string {
   return mime
 }
 
-async function uploadOne(file: File): Promise<string> {
-  const mime = assertFileOk(file)
-
-  const folder = new Date().toISOString().slice(0, 10)
-  const ext = file.name.split('.').pop()?.toLowerCase() ?? 'jpg'
-  const safeBaseName =
-    file.name
-      .replace(/\.[^.]+$/, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9-_]+/g, '-')
-      .replace(/-{2,}/g, '-')
-      .replace(/^-|-$/g, '')
-      .slice(0, 40) || 'foto'
-  const path = `${folder}/${Date.now()}-${safeBaseName}-${crypto.randomUUID()}.${ext}`
-
-  const { error } = await supabase.storage.from(STORAGE_BUCKET).upload(path, file, {
-    contentType: mime,
-    upsert: false,
-  })
-
-  if (error) {
-    throw new Error(error.message)
-  }
-
-  const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path)
-  return data.publicUrl
-}
-
 export async function uploadPhotos(files: File[]): Promise<string[]> {
   if (files.length === 0) return []
 
@@ -79,8 +67,121 @@ export async function uploadPhotos(files: File[]): Promise<string[]> {
   }
 
   try {
-    return await Promise.all(files.map((file) => uploadOne(file)))
+    files.forEach((file) => {
+      assertFileOk(file)
+    })
+
+    throw new Error('El upload genérico de fotos fue retirado. Usá uploadAsadoPhotoUrls(asadoId, files).')
   } catch (error) {
     throw new Error(getErrorMessage(error, 'No pudimos subir las fotos'))
   }
+}
+
+type SignedUploadResponse = {
+  signedUpload: {
+    cloudName: string
+    apiKey: string
+    timestamp: number
+    folder: string
+    signature: string
+    uploadUrl: string
+  }
+  registerUrl: string
+}
+
+type CloudinaryUploadResponse = {
+  public_id: string
+  asset_id?: string
+  secure_url: string
+  resource_type: string
+  format?: string
+  width?: number
+  height?: number
+  bytes?: number
+  original_filename?: string
+}
+
+async function requestSignedCloudinaryUpload(asadoId: string): Promise<SignedUploadResponse> {
+  const response = await fetch(`/api/asados/${asadoId}/photos/sign-upload`, {
+    method: 'POST',
+  })
+
+  if (!response.ok) {
+    const data = (await response.json().catch(() => null)) as { error?: string } | null
+    throw new Error(data?.error ?? 'No pudimos preparar la subida de fotos')
+  }
+
+  return response.json() as Promise<SignedUploadResponse>
+}
+
+async function uploadOneToCloudinary(file: File, asadoId: string): Promise<CloudinaryUploadResponse> {
+  const mime = assertFileOk(file)
+  const { signedUpload } = await requestSignedCloudinaryUpload(asadoId)
+
+  const formData = new FormData()
+  formData.append('file', file)
+  formData.append('api_key', signedUpload.apiKey)
+  formData.append('timestamp', String(signedUpload.timestamp))
+  formData.append('folder', signedUpload.folder)
+  formData.append('signature', signedUpload.signature)
+
+  const response = await fetch(signedUpload.uploadUrl, {
+    method: 'POST',
+    body: formData,
+  })
+
+  if (!response.ok) {
+    const data = (await response.json().catch(() => null)) as { error?: { message?: string } } | null
+    throw new Error(data?.error?.message ?? 'Cloudinary rechazó la subida')
+  }
+
+  return response.json() as Promise<CloudinaryUploadResponse>
+}
+
+async function registerUploadedPhoto(asadoId: string, upload: CloudinaryUploadResponse): Promise<UploadedAsadoPhoto> {
+  const response = await fetch(`/api/asados/${asadoId}/photos`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      publicId: upload.public_id,
+      assetId: upload.asset_id ?? null,
+      secureUrl: upload.secure_url,
+      resourceType: upload.resource_type,
+      format: upload.format ?? null,
+      width: upload.width ?? null,
+      height: upload.height ?? null,
+      bytes: upload.bytes ?? null,
+      originalFilename: upload.original_filename ?? null,
+    }),
+  })
+
+  if (!response.ok) {
+    const data = (await response.json().catch(() => null)) as { error?: string } | null
+    throw new Error(data?.error ?? 'No pudimos registrar la foto en Brasa')
+  }
+
+  const data = (await response.json()) as { photo: UploadedAsadoPhoto }
+  return data.photo
+}
+
+export async function uploadAsadoPhotos(asadoId: string, files: File[]): Promise<UploadedAsadoPhoto[]> {
+  if (files.length === 0) return []
+
+  if (files.length > MAX_UPLOAD_FILES) {
+    throw new Error(`Podés subir hasta ${MAX_UPLOAD_FILES} fotos por vez`)
+  }
+
+  try {
+    const uploaded = await Promise.all(files.map((file) => uploadOneToCloudinary(file, asadoId)))
+    return await Promise.all(uploaded.map((upload) => registerUploadedPhoto(asadoId, upload)))
+  } catch (error) {
+    throw new Error(getErrorMessage(error, 'No pudimos subir las fotos del asado'))
+  }
+}
+
+export async function uploadAsadoPhotoUrls(asadoId: string, files: File[]): Promise<string[]> {
+  const photos = await uploadAsadoPhotos(asadoId, files)
+  return photos.map((photo) => photo.secureUrl)
 }

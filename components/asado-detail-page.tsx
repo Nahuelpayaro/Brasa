@@ -38,14 +38,16 @@ import {
   StickyNote,
   Trash2,
   X,
+  Link2,
+  Copy,
 } from 'lucide-react'
 import { getAsadoById, deleteAsado, updateAsado, getNombresAsistentes, getLugaresAsados } from '@/lib/asados-store'
 import { AutocompleteInput } from '@/components/autocomplete-input'
-import type { Asado } from '@/lib/types'
+import type { Asado, AsadoDetail } from '@/lib/types'
 import { DivisoraGastos } from '@/components/divisora-gastos'
 import { AsadoMembersPanel } from '@/components/asado-members-panel'
-import { supabase } from '@/lib/supabase'
-import { MAX_UPLOAD_FILES, uploadPhotos } from '@/lib/upload-client'
+import { useAuthSession } from '@/lib/auth/hooks'
+import { MAX_UPLOAD_FILES, uploadAsadoPhotoUrls } from '@/lib/upload-client'
 import { cn, formatearFecha, formatearMoneda, getErrorMessage } from '@/lib/utils'
 import { toast } from 'sonner'
 import { asadoSchema, limpiarAsistentes } from '@/lib/asado-validation'
@@ -82,10 +84,19 @@ export function AsadoDetailPage({
   initialLugaresExistentes = [],
 }: AsadoDetailPageProps) {
   const router = useRouter()
-  const [asado, setAsado] = useState<Asado | null>(initialAsado)
+  const { session } = useAuthSession()
+  const [asado, setAsado] = useState<AsadoDetail | null>(initialAsado)
+  const [access, setAccess] = useState<{
+    role: 'owner' | 'participant' | 'guest_participant' | 'none'
+    canUploadPhotos: boolean
+    canEditOwnExpense: boolean
+    participant?: {
+      id: string
+      nombre: string
+    } | null
+  } | null>(null)
   const [isLoading, setIsLoading] = useState(initialAsado === null && initialLoadError === null)
   const [loadError, setLoadError] = useState<string | null>(initialLoadError)
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number | null>(null)
   const closeLightboxRef = useRef<HTMLButtonElement>(null)
   const touchStartX = useRef<number>(0)
@@ -103,6 +114,9 @@ export function AsadoDetailPage({
   const [editFotosExistentes, setEditFotosExistentes] = useState<string[]>([])
   const [editFotosNuevas, setEditFotosNuevas] = useState<File[]>([])
   const [editFotosPreviews, setEditFotosPreviews] = useState<string[]>([])
+  const [isUploadingPhotos, setIsUploadingPhotos] = useState(false)
+  const [groupInviteUrl, setGroupInviteUrl] = useState<string | null>(null)
+  const [isPreparingInvite, setIsPreparingInvite] = useState(false)
   const [nombresExistentes, setNombresExistentes] = useState<string[]>(initialNombresExistentes)
   const [lugaresExistentes, setLugaresExistentes] = useState<string[]>(initialLugaresExistentes)
 
@@ -130,7 +144,40 @@ export function AsadoDetailPage({
     ? { duration: 0 }
     : { duration: 0.3, ease: 'easeInOut' as const }
 
-  const fotos = asado?.fotos ?? []
+  const photoItems = asado?.photosMeta?.length
+    ? asado.photosMeta.map((photo) => ({
+        key: photo.id,
+        url: photo.secureUrl,
+        alt: photo.originalFilename ? `Foto: ${photo.originalFilename}` : 'Foto del asado',
+        auditLabel: photo.uploadedByParticipantId
+          ? 'Subida por participante'
+          : photo.uploadedByUserId
+            ? 'Subida por organizador'
+            : 'Foto del asado',
+      }))
+    : (asado?.fotos ?? []).map((url) => ({
+        key: url,
+        url,
+        alt: 'Foto del asado',
+        auditLabel: 'Foto del asado',
+      }))
+
+  const fotos = photoItems.map((photo) => photo.url)
+  const participantItems = asado?.participants?.length
+    ? asado.participants.map((participant) => ({
+        id: participant.id,
+        nombre: participant.linkedNombre ?? participant.nombre,
+        linkedUsername: participant.linkedUsername,
+        hasLinkedAccount: Boolean(participant.userId),
+      }))
+    : (asado?.asistentes ?? []).map((nombre) => ({
+        id: nombre,
+        nombre,
+        linkedUsername: null,
+        hasLinkedAccount: false,
+      }))
+
+  const isOwner = !!session?.user?.id && session.user.id === asado?.ownerId
 
   const openLightbox = (index: number) => {
     isLightboxClosingRef.current = false
@@ -183,6 +230,44 @@ export function AsadoDetailPage({
       .catch(() => {})
   }, [initialLugaresExistentes.length, initialNombresExistentes.length])
 
+  useEffect(() => {
+    fetch(`/api/asados/${asadoId}/access`, { credentials: 'include' })
+      .then(async (res) => {
+        if (!res.ok) return null
+        const json = await res.json() as {
+          access?: {
+            role: 'owner' | 'participant' | 'guest_participant' | 'none'
+            canUploadPhotos: boolean
+            canEditOwnExpense: boolean
+            participant?: {
+              id: string
+              nombre: string
+            } | null
+          }
+        }
+        return json.access ?? null
+      })
+      .then((accessData) => {
+        setAccess(accessData)
+      })
+      .catch(() => {
+        setAccess(null)
+      })
+  }, [asadoId])
+
+  useEffect(() => {
+    if (!isOwner || !asado) return
+
+    fetch(`/api/asados/${asado.id}/invites/group`, { credentials: 'include' })
+      .then(async (res) => {
+        if (!res.ok) return null
+        const json = await res.json() as { invite?: { token: string } | null }
+        return json.invite?.token ? `${window.location.origin}/invitacion/${json.invite.token}` : null
+      })
+      .then((url) => setGroupInviteUrl(url))
+      .catch(() => setGroupInviteUrl(null))
+  }, [asado, isOwner])
+
   const loadAsado = useCallback(() => {
     setIsLoading(true)
     getAsadoById(asadoId)
@@ -204,10 +289,6 @@ export function AsadoDetailPage({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => setCurrentUserId(data.user?.id ?? null))
-  }, [])
-
   const handleDelete = async () => {
     if (!asado) return
     try {
@@ -220,13 +301,13 @@ export function AsadoDetailPage({
   }
 
   const enterEditMode = () => {
-    if (!asado) return
+    if (!asado || !isOwner) return
     setEditFecha(asado.fecha)
     setEditLugar(asado.lugar)
     setEditMontoTotal(String(asado.montoTotal))
     setEditNotas(asado.notas ?? '')
-    setEditAsistentes(asado.asistentes.map((nombre) => ({ id: crypto.randomUUID(), nombre })))
-    setEditFotosExistentes([...asado.fotos])
+    setEditAsistentes(participantItems.map((participant) => ({ id: crypto.randomUUID(), nombre: participant.nombre })))
+    setEditFotosExistentes(photoItems.map((photo) => photo.url))
     setEditFotosNuevas([])
     setEditFotosPreviews([])
     setIsEditing(true)
@@ -277,10 +358,10 @@ export function AsadoDetailPage({
   }
 
   const handleSave = async () => {
-    if (!asado) return
+    if (!asado || !isOwner) return
     setIsSaving(true)
     try {
-      const nuevasUrls = await uploadPhotos(editFotosNuevas)
+      const nuevasUrls = await uploadAsadoPhotoUrls(asado.id, editFotosNuevas)
       const asistentesLimpios = editAsistentes.map((a) => a.nombre)
 
       const validacion = asadoSchema.safeParse({
@@ -320,6 +401,92 @@ export function AsadoDetailPage({
       setIsSaving(false)
     }
   }
+
+  const handleParticipantPhotoUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!asado) return
+
+    const files = Array.from(e.target.files || [])
+    if (files.length === 0) return
+
+    const totalPhotos = fotos.length + files.length
+    if (totalPhotos > MAX_UPLOAD_FILES) {
+      toast.error(`Podés guardar hasta ${MAX_UPLOAD_FILES} fotos por asado`)
+      return
+    }
+
+    setIsUploadingPhotos(true)
+    try {
+      const nuevasUrls = await uploadAsadoPhotoUrls(asado.id, files)
+      setAsado((prev) =>
+        prev
+          ? {
+              ...prev,
+              fotos: [...prev.fotos, ...nuevasUrls],
+              photosMeta: [
+                ...(prev.photosMeta ?? []),
+                ...nuevasUrls.map((url, index) => ({
+                  id: `temp-${Date.now()}-${index}`,
+                  publicId: url,
+                  assetId: null,
+                  secureUrl: url,
+                  uploadedByUserId: session?.user?.id ?? null,
+                  uploadedByParticipantId: null,
+                  resourceType: 'image',
+                  format: null,
+                  width: null,
+                  height: null,
+                  bytes: null,
+                  originalFilename: null,
+                  sortOrder: (prev.photosMeta?.length ?? 0) + index,
+                  createdAt: new Date().toISOString(),
+                  updatedAt: new Date().toISOString(),
+                })),
+              ],
+            }
+          : prev
+      )
+      toast.success(files.length === 1 ? 'Foto subida' : 'Fotos subidas')
+      startTransition(() => {
+        router.refresh()
+      })
+    } catch (error) {
+      toast.error(`No se pudieron subir las fotos: ${getErrorMessage(error, 'Error de upload')}`)
+    } finally {
+      setIsUploadingPhotos(false)
+      e.target.value = ''
+    }
+  }, [asado, fotos.length, router, session?.user?.id])
+
+  const handleCopyGroupInvite = useCallback(async () => {
+    if (!asado) return
+
+    setIsPreparingInvite(true)
+    try {
+      let inviteUrl = groupInviteUrl
+
+      if (!inviteUrl) {
+        const res = await fetch(`/api/asados/${asado.id}/invites/group`, {
+          method: 'POST',
+          credentials: 'include',
+        })
+
+        const json = await res.json() as { invite?: { token: string }; error?: string }
+        if (!res.ok || !json.invite?.token) {
+          throw new Error(json.error ?? 'No pudimos preparar la invitación')
+        }
+
+        inviteUrl = `${window.location.origin}/invitacion/${json.invite.token}`
+        setGroupInviteUrl(inviteUrl)
+      }
+
+      await navigator.clipboard.writeText(inviteUrl)
+      toast.success('Link de invitación copiado')
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'No pudimos copiar la invitación'))
+    } finally {
+      setIsPreparingInvite(false)
+    }
+  }, [asado, groupInviteUrl])
 
   if (isLoading) {
     return (
@@ -461,11 +628,12 @@ export function AsadoDetailPage({
                   </>
                 ) : (
                   <>
-                    {fotos.map((foto, fotoIndex) => (
+                    {photoItems.map((foto, fotoIndex) => (
                       <button
-                        key={foto}
+                        key={foto.key}
                         type="button"
                         onClick={() => openLightbox(fotoIndex)}
+                        title={foto.auditLabel}
                         className={cn(
                           'relative flex-none overflow-hidden rounded-2xl shadow-sm',
                           fotoIndex === 0 ? 'h-32 w-48' : 'h-32 w-32',
@@ -473,8 +641,8 @@ export function AsadoDetailPage({
                         )}
                       >
                         <img
-                          src={foto || '/placeholder.svg'}
-                          alt=""
+                          src={foto.url || '/placeholder.svg'}
+                          alt={foto.alt}
                           className="h-full w-full object-cover transition-transform hover:scale-105"
                         />
                       </button>
@@ -498,11 +666,14 @@ export function AsadoDetailPage({
                 <div>
                   <DollarSign className="mb-2 h-5 w-5 text-primary-fixed-dim dark:mb-2 dark:h-6 dark:w-6 dark:text-[#ffb690]" />
                   <h3 className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant dark:text-[10px] dark:font-extrabold dark:tracking-[0.1em]">
-                    Gasto total
+                    Costo del asado
                   </h3>
                 </div>
                 <p className="mt-2 text-lg font-bold leading-tight text-on-surface dark:mt-3 dark:text-[#e5e2e1]">
                   {formatearMoneda(asado.montoTotal)}
+                </p>
+                <p className="mt-2 text-xs text-on-surface-variant">
+                  Este monto se usa para estadísticas del asado. La divisora de la juntada va aparte.
                 </p>
               </div>
             </section>
@@ -517,7 +688,8 @@ export function AsadoDetailPage({
                 </span>
               </div>
               <div className="space-y-3 dark:space-y-2">
-                {asado.asistentes.map((nombre, idx) => {
+                {participantItems.map((participant, idx) => {
+                  const nombre = participant.nombre
                   const ini = inicialesAsistente(nombre)
                   const rol = idx === 0 ? 'Organizador' : idx % 2 === 1 ? 'Invitada' : 'Invitado'
                   const badgeClass =
@@ -534,7 +706,7 @@ export function AsadoDetailPage({
 
                   return (
                     <div
-                      key={nombre}
+                      key={participant.id}
                       className="flex items-center justify-between rounded-2xl bg-surface-container-low p-4 dark:glass-card"
                     >
                       <div className="flex items-center gap-3">
@@ -549,7 +721,7 @@ export function AsadoDetailPage({
                         <div>
                           <p className="text-sm font-bold text-on-surface">{nombre}</p>
                           <p className="text-[10px] font-semibold text-on-surface-variant dark:font-bold dark:uppercase dark:tracking-wider dark:text-primary">
-                            {rol}
+                            {participant.linkedUsername ? `@${participant.linkedUsername}` : rol}
                           </p>
                         </div>
                       </div>
@@ -577,25 +749,92 @@ export function AsadoDetailPage({
               </section>
             )}
 
-            {asado.asistentes.length > 1 && <DivisoraGastos asadoId={asado.id} asistentes={asado.asistentes} />}
+            {isOwner && (
+              <section className="rounded-2xl border border-outline-variant/15 bg-surface-container-low p-5 dark:border-white/10 dark:bg-white/5">
+                <div className="mb-3 flex items-center gap-2">
+                  <Link2 className="h-4 w-4 text-primary" />
+                  <h3 className="font-headline text-base font-bold text-on-surface">Invitación grupal</h3>
+                </div>
+                <p className="mb-4 text-xs leading-relaxed text-on-surface-variant">
+                  Copiá un link único para compartir este asado por WhatsApp. Cada invitado va a elegir quién es al entrar.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleCopyGroupInvite}
+                  disabled={isPreparingInvite}
+                  className="h-11 w-full justify-center gap-2 rounded-xl"
+                >
+                  {isPreparingInvite ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="h-4 w-4" />}
+                  {isPreparingInvite ? 'Preparando invitación...' : 'Copiar link de invitación'}
+                </Button>
+              </section>
+            )}
+
+            {!isOwner && access?.canUploadPhotos && (
+              <section className="rounded-2xl border border-outline-variant/15 bg-surface-container-low p-5 dark:border-white/10 dark:bg-white/5">
+                <div className="mb-3 flex items-center gap-2">
+                  <ImagePlus className="h-4 w-4 text-primary" />
+                  <h3 className="font-headline text-base font-bold text-on-surface">Sumar fotos</h3>
+                </div>
+                <label className="flex h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-outline-variant/30 bg-surface-container-high transition-colors hover:border-primary/40 dark:border-outline/30 dark:glass-panel">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-surface shadow-sm dark:bg-surface-container-high">
+                    {isUploadingPhotos ? <Loader2 className="h-5 w-5 animate-spin text-primary" /> : <Camera className="h-5 w-5 text-primary" />}
+                  </div>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                    {isUploadingPhotos ? 'Subiendo...' : 'Agregar fotos al asado'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="hidden"
+                    onChange={handleParticipantPhotoUpload}
+                    disabled={isUploadingPhotos}
+                  />
+                </label>
+              </section>
+            )}
+
+            {asado.asistentes.length > 1 && (
+              <DivisoraGastos
+                asadoId={asado.id}
+                asistentes={asado.asistentes}
+                initialGastos={asado.gastos}
+                initialDivision={asado.linkedDivision}
+                canEdit={isOwner}
+                ownExpenseContext={
+                  !isOwner && access?.canEditOwnExpense && access.participant
+                    ? {
+                        participantId: access.participant.id,
+                        participantName: access.participant.nombre,
+                        role: access.role === 'guest_participant' ? 'guest_participant' : 'participant',
+                      }
+                    : undefined
+                }
+              />
+            )}
 
             <AsadoMembersPanel
               asadoId={asado.id}
-              isOwner={!!currentUserId && currentUserId === asado.ownerId}
+              isOwner={isOwner}
+              initialMembers={asado.members}
             />
 
-            <section className="flex gap-4 pt-4">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={enterEditMode}
-                className="signature-gradient h-14 flex-1 gap-2 rounded-2xl border-0 font-bold text-on-primary shadow-lg transition-transform hover:bg-transparent hover:text-on-primary active:scale-95 dark:font-black dark:uppercase dark:tracking-widest dark:shadow-[0_8px_24px_rgba(249,115,22,0.3)]"
-              >
-                <Pencil className="h-5 w-5" />
-                Editar
-              </Button>
-              {deleteDialog}
-            </section>
+            {isOwner && (
+              <section className="flex gap-4 pt-4">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={enterEditMode}
+                  className="signature-gradient h-14 flex-1 gap-2 rounded-2xl border-0 font-bold text-on-primary shadow-lg transition-transform hover:bg-transparent hover:text-on-primary active:scale-95 dark:font-black dark:uppercase dark:tracking-widest dark:shadow-[0_8px_24px_rgba(249,115,22,0.3)]"
+                >
+                  <Pencil className="h-5 w-5" />
+                  Editar
+                </Button>
+                {deleteDialog}
+              </section>
+            )}
           </motion.div>
         ) : (
           <motion.div
@@ -905,7 +1144,7 @@ export function AsadoDetailPage({
                 <motion.img
                   key={selectedPhotoIndex}
                   src={fotos[selectedPhotoIndex] || '/placeholder.svg'}
-                  alt={`Foto ${selectedPhotoIndex + 1} de ${fotos.length}`}
+                  alt={photoItems[selectedPhotoIndex]?.alt ?? `Foto ${selectedPhotoIndex + 1} de ${fotos.length}`}
                   className="max-h-[85vh] max-w-[90vw] rounded-xl object-contain"
                   initial={
                     shouldReduceMotion

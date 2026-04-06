@@ -1,6 +1,9 @@
 import { betterAuth } from 'better-auth'
-import { Pool } from 'pg'
+import { prismaAdapter } from 'better-auth/adapters/prisma'
 import bcrypt from 'bcrypt'
+
+import { ensureProfileForUser } from '@/lib/profile-repository'
+import { prisma } from '@/lib/prisma'
 
 /**
  * Better Auth instance configuration
@@ -8,20 +11,18 @@ import bcrypt from 'bcrypt'
  * Following Supabase → Better Auth migration guide
  */
 
-// Database connection pool for Supabase
-export const databasePool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-})
-
 export const auth = betterAuth({
-  database: databasePool,
-  
+  database: prismaAdapter(prisma, {
+    provider: 'postgresql',
+  }),
+
   secret: process.env.BETTER_AUTH_SECRET,
+  baseURL: process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL,
 
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false,
-    // Supabase uses bcrypt, so we need to verify with bcrypt
+    // Keep bcrypt compatibility during the auth transition.
     password: {
       hash: async (password: string) => {
         return await bcrypt.hash(password, 10)
@@ -32,27 +33,22 @@ export const auth = betterAuth({
     },
   },
 
-  user: {
-    additionalFields: {
-      userMetadata: {
-        type: 'json',
-        required: false,
-        input: false,
-      },
-      appMetadata: {
-        type: 'json',
-        required: false,
-        input: false,
-      },
-    },
-  },
-
   session: {
     expiresIn: 60 * 60 * 24 * 7, // 7 days
     updateAge: 60 * 60 * 24, // 1 day
     cookieCache: {
       enabled: true,
       maxAge: 5 * 60, // 5 minutes
+    },
+  },
+
+  databaseHooks: {
+    user: {
+      create: {
+        async after(user) {
+          await ensureProfileForUser(user, prisma)
+        },
+      },
     },
   },
 })

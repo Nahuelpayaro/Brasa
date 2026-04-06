@@ -6,9 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 App para registrar asados, asistentes y gastos. Incluye divisora de gastos.
 Usuario objetivo: argentinos 20-40 años, tech-savvy medio.
 
-## Stack
+## Stack activo
 - Next.js 16 con App Router
-- Supabase (base de datos + almacenamiento de fotos, sin auth)
+- Neon Postgres + Prisma ORM
+- Better Auth
+- Cloudinary para fotos
 - Tailwind CSS v4 + shadcn/ui
 - TypeScript (strict mode habilitado, no ignorar errores de build)
 - pnpm
@@ -16,34 +18,43 @@ Usuario objetivo: argentinos 20-40 años, tech-savvy medio.
 ## Comandos
 - Dev: `pnpm dev`
 - Build: `pnpm build`
-- Variables de entorno en `.env.local`: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- Prisma: `pnpm db:generate`, `pnpm db:migrate`, `pnpm db:studio`
+- Variables de entorno en `.env.local`: `DATABASE_URL`, `DIRECT_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` o `NEXT_PUBLIC_APP_URL`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
 
 ## Arquitectura
 
 ### Capas principales
-- **`lib/asados-store.ts`** — toda la lógica de acceso a Supabase. Funciones: `getAsados`, `getAsadoById`, `getNextNumero`, `saveAsado`, `updateAsado`, `deleteAsado`, `getGastos`, `saveGastos`, `getEstadisticas`. Mantener estos nombres.
+- **`lib/asados-store.ts`** — capa cliente que delega a API routes. Mantener estos nombres: `getAsados`, `getAsadoById`, `getNextNumero`, `saveAsado`, `updateAsado`, `deleteAsado`, `getGastos`, `saveGastos`, `getEstadisticas`.
+- **`lib/*-repository.ts`** — acceso server-side a Prisma/Neon.
+- **`lib/prisma.ts`** — singleton seguro de Prisma con Neon adapter.
 - **`lib/types.ts`** — tipos TypeScript globales.
-- **`lib/supabase.ts`** — cliente Supabase con anon key.
 - **`lib/utils.ts`** — helpers: `cn()` para merge de clases, `formatearFecha()` para parsear fechas sin problemas de timezone.
 
 ### Patrón de componentes
-Los Server Components (`app/page.tsx`, `app/nuevo/page.tsx`) solo renderizan layout + componentes hijos. Los Client Components (`'use client'`) hacen los fetches directamente a las funciones de `asados-store.ts` mediante `useEffect`. No hay API routes intermedias para datos (salvo `/api/upload` para fotos).
+Los Server Components pueden leer desde repositories Prisma cuando conviene. Los Client Components (`'use client'`) siguen usando `asados-store.ts` y API routes. No hay acceso cliente directo a la DB.
 
 ### Fotos
-Las fotos se suben a Supabase Storage via `POST /api/upload` (recibe `FormData`, retorna `{ urls: string[] }`). Las URLs se guardan como array en la columna `fotos` de la tabla `asados`.
+Las fotos nuevas usan Cloudinary con upload firmado y metadata en Prisma (`AsadoPhoto`). La UI todavía puede consumir `fotos: string[]` por compatibilidad.
 
-### Base de datos (Supabase)
+### Base de datos activa
 ```
-asados:     id (UUID), numero (INT UNIQUE), fecha (DATE), lugar, notas, fotos (TEXT[]), monto_total (NUMERIC), created_at
-asistentes: id, asado_id (FK → asados, CASCADE DELETE), nombre
-gastos:     id, asado_id (FK → asados, CASCADE DELETE), nombre, monto_total (NUMERIC)
+users / sessions / accounts / verifications: Better Auth
+profiles:   userId, nombre, username, avatarPublicId
+asados:     id, numero, fecha, lugar, notas, monto_total, owner_user_id, createdAt
+asado_participants: id, asado_id, user_id?, nombre, normalized_name
+asado_invites: id, asado_id, token, type, target_participant_id?, created_by_user_id?
+asado_photos: id, asado_id, uploaded_by_user_id?, uploaded_by_participant_id?, cloudinary_public_id, secure_url
+gastos:     id, asado_id, owner_participant_id?, nombre, monto_total, created_by_user_id?
+contactos:  id, created_by_user_id?, nombre, alias, createdAt
+divisiones: id, nombre, total, asado_id?, created_by_user_id?, createdAt
+division_participants: id, division_id, participant_id?, nombre, monto
 ```
 
 ### Separación de conceptos importante
 - `asados.monto_total` = lo que costó el asado en sí (carne, carbón, etc.). Se guarda directamente en la tabla `asados`.
-- Tabla `gastos` = desglose por persona para la **divisora de gastos**. Registra quién puso cuánto del gasto total del grupo (puede incluir bebidas, postre, extras). Son dos conceptos distintos que NO se deben mezclar.
+- Tabla `gastos` = desglose por participante para la **divisora de gastos**. Registra quién puso cuánto del gasto total del grupo (puede incluir bebidas, postre, extras). Son dos conceptos distintos que NO se deben mezclar.
 
-Los queries usan joins: `.select('*, asistentes(nombre), gastos(id, nombre, monto_total)')`.
+La UI todavía mantiene algunos campos de compatibilidad (`asistentes`, `fotos`), pero la fuente real es Prisma.
 
 ## Rutas existentes (no romper)
 - `/` — lista de asados
@@ -54,7 +65,7 @@ Los queries usan joins: `.select('*, asistentes(nombre), gastos(id, nombre, mont
 ## Reglas
 - TypeScript strict: nunca usar `any`, nunca ignorar errores de build
 - Mantener nombres de funciones existentes en `asados-store.ts`
-- No usar localStorage, todo va a Supabase
+- No usar localStorage para persistencia de dominio
 - Componentes UI de shadcn/ui cuando sea posible
 - `cn()` de `lib/utils.ts` para merge de clases Tailwind
 - `next.config.mjs` tiene `images.unoptimized: true`; no usar `<Image>` de Next.js con optimización

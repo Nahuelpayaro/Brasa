@@ -1,98 +1,63 @@
 # Data Layer
 
+## Estado Actual
+
+> **Activo**: Repository + Store sobre Prisma  
+> **Histórico**: patrones de Supabase client/server client quedan como contexto de migración, no como práctica vigente.
+
 ## Resumen
 
-Capa de acceso a datos que sigue el patrón Repository + Store, adaptado a Next.js 16 App Router.
+La capa de datos sigue el patrón **Repository + Store** adaptado a Next.js 16 App Router:
 
-## Contexto
+- **Client Components** → usan `asados-store.ts`
+- **API Routes** → validan, resuelven auth/access, llaman repositories
+- **Repositories** → usan Prisma directo vía `lib/prisma.ts`
 
-El proyecto evolucionó desde un acceso directo a la base de datos hacia una separación clara entre componentes cliente y servidor. La decisión de usar Repository Pattern + Store se tomó para:
-
-1. Eliminar antipatterns como `isServer()` branching
-2. Permitir inyección de dependencias (server vs browser client)
-3. Mantener APIs consistentes para mutations
-
-## Estructura
+## Estructura activa
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│  CLIENT COMPONENTS ('use client')                               │
-│  asados-list.tsx, asado-form.tsx, standalone-divisora.tsx     │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│  asados-store.ts                                                │
-│  Funciones de dominio para cliente                              │
-│  - Solo hace fetch a API routes                                 │
-│  - NO accede directamente a la base de datos                   │
-│  - Recibe tipos desde lib/types.ts                             │
-└─────────────────────────────────────────────────────────────────┘
-                              │ fetch /api/...
-                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│  API ROUTES (app/api/*/route.ts)                               │
-│  Responsabilidades:                                             │
-│  - Validación de input (Zod schemas)                           │
-│  - Crear Supabase server client                                │
-│  - Delegar al repository                                        │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│  REPOSITORIES (lib/*-repository.ts)                            │
-│  Acceso directo a la base de datos                              │
-│  - Recibe el Supabase client como parámetro                    │
-│  - Mapeo de datos DB → tipos TypeScript                       │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│  SUPABASE (PostgreSQL + Storage)                                │
-└─────────────────────────────────────────────────────────────────┘
+Client Components
+   │
+   ▼
+asados-store.ts
+   │ fetch /api/*
+   ▼
+API Routes
+   │
+   ▼
+lib/*-repository.ts
+   │
+   ▼
+Prisma Client (lib/prisma.ts)
+   │
+   ▼
+Neon Postgres
 ```
 
-## Repository Pattern
+## Repository Pattern activo
 
-### Estructura Típica
+### Responsabilidades
+
+- ejecutar queries/mutations con Prisma
+- mapear DB → tipos de UI/compatibilidad cuando haga falta
+- encapsular reglas de persistencia por agregado
+
+### Ejemplos activos
+
+- `lib/asados-repository.ts`
+- `lib/asado-participants-repository.ts`
+- `lib/asado-members-repository.ts`
+- `lib/gastos-prisma-repository.ts`
+- `lib/contactos-repository.ts`
+- `lib/divisiones-repository.ts`
+
+## Store Pattern activo
+
+`lib/asados-store.ts` sigue siendo la fachada cliente para mantener contratos estables en la UI.
+
+Ejemplos:
 
 ```typescript
-import { supabase } from '@/lib/supabase'
-import type { SupabaseClient } from '@supabase/supabase-js'
-
-type Client = SupabaseClient
-
-export async function getAsados(client: Client = supabase): Promise<Asado[]> {
-  const { data, error } = await client
-    .from('asados')
-    .select('*, asistentes(nombre)')
-    .order('numero', { ascending: false })
-
-  if (error) throw error
-  return (data ?? []).map(mapToAsado)
-}
-```
-
-### Por qué recibe el client como parámetro
-
-```
-API Route (server)                 Server Component
-     │                                  │
-     ▼                                  ▼
-createSupabaseServerClient()  →  repository(client)
-     │                                  │
-     └──────────────┬───────────────────┘
-                    ▼
-               repository.getAsados(client)
-                    │
-                    ▼
-              Supabase (server)
-```
-
-## Store Pattern
-
-```typescript
-// lib/asados-store.ts
 export async function getAsados(): Promise<Asado[]> {
   return get<{ asados: Asado[] }>('/api/asados').then((res) => res.asados)
 }
@@ -102,93 +67,28 @@ export async function saveAsado(asado: Asado): Promise<void> {
 }
 ```
 
-## API Routes
+## API Routes activas
 
-```typescript
-// app/api/asados/route.ts
-export async function GET() {
-  const supabase = await createSupabaseServerClient()
-  const asados = await getAsados(supabase)
-  return NextResponse.json({ asados })
-}
+Responsabilidades:
 
-export async function POST(request: Request) {
-  const supabase = await createSupabaseServerClient()
-  const payload = asadoWriteSchema.parse(await request.json())
-  await saveAsado(payload, supabase)
-  return NextResponse.json({ ok: true })
-}
-```
+- validar input con Zod
+- resolver auth/access con Better Auth + helpers de acceso
+- delegar a repositories Prisma
+- preservar, cuando conviene, el shape que la UI ya consume
 
-## Archivos Existentes
+## Compatibilidad actual
 
-```
-lib/
-├── asados-store.ts          # Store: funciones para cliente
-├── asados-repository.ts     # Repository: CRUD asados
-├── contactos-repository.ts  # Repository: CRUD contactos
-├── divisiones-repository.ts # Repository: CRUD divisiones
-├── estadisticas-service.ts  # Servicio: cálculos agregados
-├── supabase.ts              # Browser client factory
-└── supabase-server.ts       # Server client factory
-```
+- algunas rutas todavía devuelven campos planos (`fotos`, `asistentes`) por estabilidad de UI
+- el detalle del asado ya agrega payload rico (`participants`, `members`, `photosMeta`, `gastos`)
+- la dirección es reducir flattening sin romper microinteracciones
 
-## Agregar Nueva Entidad
+## Histórico
 
-### 1. Repository
+- `createSupabaseServerClient()` y repositories que recibían Supabase client ya no son el patrón activo
+- Drizzle tampoco forma parte del runtime activo
 
-```typescript
-// lib/mi-entidad-repository.ts
-export async function getMiEntidad(client: Client = supabase): Promise<MiEntidad[]> {
-  const { data, error } = await client.from('mi_entidad').select('*')
-  if (error) throw error
-  return data ?? []
-}
-```
-
-### 2. API Route
-
-```typescript
-// app/api/mi-entidad/route.ts
-export async function GET() {
-  const supabase = await createSupabaseServerClient()
-  const data = await getMiEntidad(supabase)
-  return NextResponse.json(data)
-}
-```
-
-### 3. Store (opcional)
-
-```typescript
-// lib/asados-store.ts
-export async function getMiEntidad(): Promise<MiEntidad[]> {
-  return get<MiEntidad[]>('/api/mi-entidad')
-}
-```
-
-## Historial
-
-> Este historial sincroniza con las observaciones guardadas en Engram.
-
-| Fecha | Observación Engram | Cambio | Razón |
-|-------|-------------------|--------|-------|
-| 2026-03-29 | [[engram:architecture/data-layer\|Refactored data layer architecture]] | Reescritura completa de asados-store.ts y repositories | Eliminar antipattern isServer(), hardcoded browserClient en server context |
-
-## Sincronización con Engram
-
-**topic_key para este nodo:** `architecture/data-layer`
-
-Para agregar información:
-1. Guardar observación en Engram con `topic_key: "architecture/data-layer"`
-2. Agregar entrada en la tabla de historial arriba
-3. Actualizar sección relevante con detalles de la observación
-
-## Decisiones Relacionadas
+## Decisiones relacionadas
 
 - [[nodes/architecture|Architecture Overview]]
+- [[nodes/database|Database Schema]]
 - [[edges/relationships|Decisiones de datos]]
-
-## Recursos
-
-- Skill: [[../.agents/skills/data-layer/SKILL|Data Layer Pattern]]
-- Skill: [[../.agents/skills/architecture/SKILL|Architecture Pattern]]

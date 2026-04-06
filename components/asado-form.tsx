@@ -7,10 +7,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Camera, Check, Loader2, MapPin, Plus, StickyNote, X } from 'lucide-react'
-import { saveAsado, getNextNumero, getNombresAsistentes, getLugaresAsados } from '@/lib/asados-store'
+import { saveAsado, updateAsado, getNextNumero, getNombresAsistentes, getLugaresAsados } from '@/lib/asados-store'
 import { AutocompleteInput } from '@/components/autocomplete-input'
 import type { Asado } from '@/lib/types'
-import { MAX_UPLOAD_FILES, uploadPhotos } from '@/lib/upload-client'
+import { MAX_UPLOAD_FILES, uploadAsadoPhotoUrls } from '@/lib/upload-client'
 import { avatarBackgroundForName } from '@/lib/avatar-colors'
 import { cn, getErrorMessage } from '@/lib/utils'
 import { toast } from 'sonner'
@@ -144,21 +144,46 @@ export function AsadoForm({
     setIsSubmitting(true)
 
     try {
-      const uploadedUrls = await uploadPhotos(fotos)
-
-      const nuevoAsado: Asado = {
+      const numero = await getNextNumero()
+      const nuevoAsadoBase: Asado = {
         id: crypto.randomUUID(),
-        numero: await getNextNumero(),
+        numero,
         fecha,
         lugar,
         asistentes: asistentesLimpios,
         montoTotal: validacion.data.montoTotal,
         notas: notas || undefined,
-        fotos: uploadedUrls,
+        fotos: [],
         createdAt: new Date().toISOString(),
       }
 
-      await saveAsado(nuevoAsado)
+      await saveAsado(nuevoAsadoBase)
+
+      let nuevoAsado = nuevoAsadoBase
+
+      if (fotos.length > 0) {
+        try {
+          const uploadedUrls = await uploadAsadoPhotoUrls(nuevoAsadoBase.id, fotos)
+          nuevoAsado = {
+            ...nuevoAsadoBase,
+            fotos: uploadedUrls,
+          }
+
+          await updateAsado(nuevoAsado)
+        } catch (photoError: unknown) {
+          const photoMessage = getErrorMessage(photoError, 'No pudimos subir las fotos')
+
+          toast.error(`Asado #${nuevoAsadoBase.numero} guardado, pero faltó subir fotos: ${photoMessage}`)
+
+          startTransition(() => {
+            router.push(`/asado/${nuevoAsadoBase.id}`)
+            router.refresh()
+          })
+
+          return
+        }
+      }
+
       startTransition(() => {
         router.push('/')
         router.refresh()

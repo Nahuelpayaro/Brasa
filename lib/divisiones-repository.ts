@@ -1,27 +1,38 @@
-import { supabase } from '@/lib/supabase'
+import 'server-only'
+
+import { prisma } from '@/lib/prisma'
 import type { Division } from '@/lib/types'
-import type { SupabaseClient } from '@supabase/supabase-js'
 
-type Client = SupabaseClient
+type DivisionesDbClient = typeof prisma
 
-export async function getDivisiones(client: Client = supabase): Promise<Division[]> {
-  const { data, error } = await client
-    .from('divisiones')
-    .select('id, nombre, total, created_at, asado_id, division_participantes(id, nombre, monto)')
-    .order('created_at', { ascending: false })
+export async function getDivisiones(userId?: string, _client?: unknown, db: DivisionesDbClient = prisma): Promise<Division[]> {
+  const divisiones = await db.division.findMany({
+    where: userId ? { createdByUserId: userId } : undefined,
+    orderBy: [{ createdAt: 'desc' }],
+    include: {
+      participantes: {
+        select: {
+          id: true,
+          nombre: true,
+          monto: true,
+        },
+        orderBy: [{ createdAt: 'asc' }],
+      },
+    },
+  })
 
-  if (error) throw error
+  type DivisionRecord = (typeof divisiones)[number]
 
-  return (data ?? []).map((division) => ({
+  return divisiones.map((division: DivisionRecord) => ({
     id: division.id,
     nombre: division.nombre,
-    total: division.total ?? 0,
-    createdAt: division.created_at,
-    asadoId: division.asado_id ?? undefined,
-    participantes: (division.division_participantes ?? []).map((participante) => ({
+    total: Number(division.total),
+    createdAt: division.createdAt.toISOString(),
+    asadoId: division.asadoId ?? undefined,
+    participantes: division.participantes.map((participante: DivisionRecord['participantes'][number]) => ({
       id: participante.id,
       nombre: participante.nombre,
-      monto: participante.monto,
+      monto: Number(participante.monto),
     })),
   }))
 }
@@ -33,33 +44,24 @@ export async function saveDivision(
     asadoId?: string
     participantes: { nombre: string; monto: number }[]
   },
-  client: Client = supabase
+  userId?: string,
+  _client?: unknown,
+  db: DivisionesDbClient = prisma,
 ): Promise<void> {
-  const divisionId = crypto.randomUUID()
-
-  const { error: divisionError } = await client.from('divisiones').insert({
-    id: divisionId,
-    nombre: input.nombre,
-    total: input.total,
-    asado_id: input.asadoId ?? null,
+  await db.division.create({
+    data: {
+      nombre: input.nombre,
+      total: input.total,
+      asadoId: input.asadoId ?? null,
+      createdByUserId: userId ?? null,
+      participantes: {
+        create: input.participantes.map((participante) => ({
+          nombre: participante.nombre,
+          monto: participante.monto,
+        })),
+      },
+    },
   })
-
-  if (divisionError) throw divisionError
-
-  if (input.participantes.length === 0) return
-
-  const { error: participantesError } = await client.from('division_participantes').insert(
-    input.participantes.map((participante) => ({
-      division_id: divisionId,
-      nombre: participante.nombre,
-      monto: participante.monto,
-    }))
-  )
-
-  if (!participantesError) return
-
-  await client.from('divisiones').delete().eq('id', divisionId)
-  throw participantesError
 }
 
 export async function updateDivision(
@@ -69,39 +71,63 @@ export async function updateDivision(
     total: number
     participantes: { id?: string; nombre: string; monto: number }[]
   },
-  client: Client = supabase
+  userId?: string,
+  _client?: unknown,
+  db: DivisionesDbClient = prisma,
 ): Promise<void> {
-  // Update division
-  const { error: divisionError } = await client
-    .from('divisiones')
-    .update({ nombre: input.nombre, total: input.total })
-    .eq('id', id)
+  const existing = await db.division.findFirst({
+    where: {
+      id,
+      ...(userId ? { createdByUserId: userId } : {}),
+    },
+    select: { id: true },
+  })
 
-  if (divisionError) throw divisionError
+  if (!existing) {
+    throw new Error('División no encontrada')
+  }
 
-  // Delete old participantes
-  const { error: deleteError } = await client.from('division_participantes').delete().eq('division_id', id)
-  if (deleteError) throw deleteError
+  await db.$transaction(async (tx: typeof prisma) => {
+    await tx.division.update({
+      where: { id },
+      data: {
+        nombre: input.nombre,
+        total: input.total,
+      },
+    })
 
-  // Insert new participantes
-  if (input.participantes.length > 0) {
-    const { error: participantesError } = await client.from('division_participantes').insert(
-      input.participantes.map((participante) => ({
-        division_id: id,
+    await tx.divisionParticipant.deleteMany({
+      where: { divisionId: id },
+    })
+
+    if (input.participantes.length === 0) {
+      return
+    }
+
+    await tx.divisionParticipant.createMany({
+      data: input.participantes.map((participante) => ({
+        divisionId: id,
         nombre: participante.nombre,
         monto: participante.monto,
-      }))
-    )
-    if (participantesError) throw participantesError
-  }
+      })),
+    })
+  })
 }
 
-export async function deleteDivision(id: string, client: Client = supabase): Promise<void> {
-  // Delete participantes first
-  const { error: participantesError } = await client.from('division_participantes').delete().eq('division_id', id)
-  if (participantesError) throw participantesError
+export async function deleteDivision(id: string, userId?: string, _client?: unknown, db: DivisionesDbClient = prisma): Promise<void> {
+  const existing = await db.division.findFirst({
+    where: {
+      id,
+      ...(userId ? { createdByUserId: userId } : {}),
+    },
+    select: { id: true },
+  })
 
-  // Delete division
-  const { error: divisionError } = await client.from('divisiones').delete().eq('id', id)
-  if (divisionError) throw divisionError
+  if (!existing) {
+    throw new Error('División no encontrada')
+  }
+
+  await db.division.delete({
+    where: { id },
+  })
 }

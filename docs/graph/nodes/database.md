@@ -1,135 +1,95 @@
 # Database Schema
 
-## Schema Real (verificado via Supabase MCP)
+## Estado Actual
 
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                              AUTH (Better Auth)                            │
-│  ┌─────────────┐    ┌─────────────┐    ┌─────────────────┐               │
-│  │ auth.users  │◄───│ asados     │    │ asado_members   │               │
-│  │             │    │ owner_id   │    │ user_id         │               │
-│  └─────────────┘    └─────────────┘    └─────────────────┘               │
-└─────────────────────────────────────────────────────────────────────────────┘
-                                    │
-                                    ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│  asados                                                                        │
-│  ─────────────────────────────────────────────────────────────────────────── │
-│  id           UUID PRIMARY KEY DEFAULT gen_random_uuid()                     │
-│  numero       INT UNIQUE                                                     │
-│  fecha        DATE                                                           │
-│  lugar        TEXT                                                           │
-│  notas        TEXT NULLABLE                                                  │
-│  fotos        TEXT DEFAULT '{}'                                              │
-│  monto_total  NUMERIC DEFAULT 0                                               │
-│  owner_id     UUID → auth.users.id (nullable)                                │
-│  created_at   TIMESTAMPTZ DEFAULT now()                                      │
-└─────────────────────────────────────────────────────────────────────────────┘
-                                    │
-           ┌────────────────────────┼────────────────────────┐
-           ▼                        ▼                        ▼
-┌──────────────────┐  ┌──────────────────┐  ┌──────────────────┐
-│   asistentes     │  │     gastos      │  │   divisiones     │
-│ ─────────────────│  │ ─────────────────│  │ ─────────────────│
-│ id UUID PK       │  │ id UUID PK      │  │ id UUID PK       │
-│ asado_id FK      │  │ asado_id FK     │  │ nombre TEXT      │
-│ nombre TEXT      │  │ nombre TEXT     │  │ total NUMERIC    │
-│                  │  │ monto_total     │  │ created_at       │
-│                  │  │ created_by FK  │  │ asado_id FK      │
-│                  │  │                │  │                  │
-│ CASCADE DELETE   │  │                │  │                  │
-└──────────────────┘  └──────────────────┘  └────────┬─────────┘
-                                                    │
-                                                    ▼
-                                          ┌─────────────────────────┐
-                                          │ division_participantes  │
-                                          │ ─────────────────────── │
-                                          │ id UUID PK             │
-                                          │ division_id FK         │
-                                          │ nombre TEXT            │
-                                          │ monto NUMERIC DEFAULT 0│
-                                          └─────────────────────────┘
-```
+> **Activo**: Neon Postgres + Prisma schema  
+> **Histórico**: snapshots anteriores de Supabase/Auth/RLS quedan solo como referencia de migración.
 
-## Tablas
+## Modelo activo
 
-| Tabla | Propósito | RLS |
-|-------|-----------|-----|
-| `asados` | Entidad central del asado | ✅ |
-| `asistentes` | Nombres de asistentes al asado | ✅ |
-| `gastos` | Desglose de gastos por persona | ✅ |
-| `contactos` | Agenda de contactos con aliases | ✅ |
-| `divisiones` | Divisiones de gastos | ✅ |
-| `division_participantes` | Participantes de cada división | ✅ |
-| `profiles` | Perfil de usuario (better-auth) | ✅ |
-| `asado_members` | Miembros/invitados a un asado | ✅ |
+### Auth / identidad
 
-## Foreign Keys
+- `users`
+- `sessions`
+- `accounts`
+- `verifications`
+- `profiles`
 
-| Desde | FK | Hacia |
-|-------|-----|-------|
-| `asados.owner_id` | → | `auth.users.id` |
-| `asistentes.asado_id` | → | `asados.id` (CASCADE) |
-| `gastos.asado_id` | → | `asados.id` (CASCADE) |
-| `gastos.created_by` | → | `auth.users.id` |
-| `divisiones.asado_id` | → | `asados.id` |
-| `division_participantes.division_id` | → | `divisiones.id` (CASCADE) |
-| `asado_members.asado_id` | → | `asados.id` (CASCADE) |
-| `asado_members.user_id` | → | `auth.users.id` |
-| `asado_members.invited_by` | → | `auth.users.id` |
-| `profiles.id` | → | `auth.users.id` |
+Better Auth usa estas tablas sobre Prisma.
 
-## Separación de Conceptos
+### Dominio principal
 
-### asados.monto_total
-Lo que costó el asado en sí (carne, carbón, etc.). Se guarda directamente en la tabla `asados`.
+- `asados`
+- `asado_participants`
+- `asado_invites`
+- `asado_photos`
+- `gastos`
+- `contactos`
+- `divisiones`
+- `division_participants`
 
-### gastos
-Desglose por persona para la **divisora de gastos**. Registra quién puso cuánto del gasto total del grupo (puede incluir bebidas, postre, extras).
+## Relaciones clave
 
-**Son dos conceptos distintos que NO se deben mezclar.**
+- `asados.owner_user_id` → `users.id`
+- `asado_participants.asado_id` → `asados.id`
+- `asado_participants.user_id` → `users.id` (nullable)
+- `asado_invites.asado_id` → `asados.id`
+- `asado_invites.target_participant_id` → `asado_participants.id` (nullable)
+- `asado_photos.asado_id` → `asados.id`
+- `asado_photos.uploaded_by_user_id` → `users.id` (nullable)
+- `asado_photos.uploaded_by_participant_id` → `asado_participants.id` (nullable)
+- `gastos.asado_id` → `asados.id`
+- `gastos.owner_participant_id` → `asado_participants.id` (nullable)
+- `divisiones.asado_id` → `asados.id` (nullable)
+- `division_participants.division_id` → `divisiones.id`
+- `division_participants.participant_id` → `asado_participants.id` (nullable)
 
-## Auth con Better Auth
+## Separación de conceptos
 
-El proyecto usa Better Auth en lugar de Supabase Auth nativo. Tablas relacionadas:
-- `auth.users` → referenciada por `owner_id`, `created_by`, `user_id`
-- `profiles` → extensión de usuario con `nombre`, `username`
+### `asados.monto_total`
 
-## RLS (Row Level Security)
+Costo del asado en sí:
 
-Todas las tablas tienen RLS habilitado. Policies definidas:
-- `asados`: owner puede ver/modificar sus asados
-- `asistentes`, `gastos`, `divisiones`: se accede via asado padre
-- `contactos`: usuario ve sus propios contactos
-- `asado_members`: miembros del asado pueden ver
+- carne
+- carbón
+- insumos base
 
-## Índices Sugeridos
+### `gastos`
 
-```sql
-CREATE INDEX idx_asados_owner_id ON asados(owner_id);
-CREATE INDEX idx_asados_fecha ON asados(fecha DESC);
-CREATE INDEX idx_gastos_asado_id ON gastos(asado_id);
-CREATE INDEX idx_divisiones_asado_id ON divisiones(asado_id);
-```
+Desglose de la divisora:
 
-## Historial
+- bebidas
+- postre
+- extras
+- quién puso cuánto
 
-| Fecha | Cambio | Razón |
-|-------|--------|-------|
-| 2026-03-29 | Agregada tabla `division_participantes` | Normalización de divisiones |
-| 2026-03-29 | Agregada tabla `asado_members` | Sistema de invitaciones |
-| 2026-03-29 | Migración a Better Auth | Ver [[../../better-auth/MIGRATION-SUPABASE-BETTER-AUTH]] |
+**No son el mismo concepto.**
 
-## Sincronización con Engram
+## Modelo operativo actual
 
-**topic_key para este nodo:** `database/schema`
+- `AsadoParticipant` es la entidad base de presencia/identidad dentro del asado
+- un participante puede existir **con o sin cuenta**
+- “miembros” en UI = participantes vinculados a `userId`
+- fotos y gastos propios se atan a participante y/o usuario cuando aplica
 
-## Decisiones Relacionadas
+## Fotos
 
+La fuente activa de fotos es `asado_photos`:
+
+- `cloudinary_public_id`
+- `secure_url`
+- metadata técnica
+- ownership/auditing (`uploaded_by_user_id`, `uploaded_by_participant_id`)
+
+La UI todavía puede consumir `fotos: string[]` por compatibilidad, pero eso ya es derivado.
+
+## Histórico
+
+- tablas/relaciones tipo `asistentes`, `asado_members`, `fotos TEXT[]` y patrones de RLS/Supabase deben considerarse **históricos** o de transición
+- el runtime actual ya no toma Supabase como fuente de verdad
+
+## Decisiones relacionadas
+
+- [[nodes/architecture|Architecture Overview]]
 - [[nodes/data-layer|Data Layer]]
-- [[../../better-auth/MIGRATION-SUPABASE-BETTER-AUTH|Migración Better Auth]]
-
-## Recursos
-
-- [Supabase Schema](https://supabase.com/dashboard/project/_/database/tables)
-- [RLS Policies](https://supabase.com/dashboard/project/_/database/policies)
+- [[../../better-auth/MIGRATION-SUPABASE-BETTER-AUTH|Histórico: migración Better Auth]]

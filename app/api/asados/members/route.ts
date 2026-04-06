@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
 import { getNombresAsistentes, getLugaresAsados, getNextNumero } from '@/lib/asados-repository'
-import { createSupabaseServerClient } from '@/lib/supabase-server'
 import { getCurrentUser } from '@/lib/auth/server'
 
 export async function GET(request: Request) {
@@ -9,15 +8,14 @@ export async function GET(request: Request) {
 
   try {
     const user = await getCurrentUser()
-    const supabase = await createSupabaseServerClient()
 
     switch (type) {
       case 'nombres':
-        return NextResponse.json(await getNombresAsistentes(supabase))
+        return NextResponse.json(await getNombresAsistentes())
       case 'lugares':
-        return NextResponse.json(await getLugaresAsados(supabase))
+        return NextResponse.json(await getLugaresAsados())
       case 'next-numero':
-        return NextResponse.json(await getNextNumero(user?.id, supabase))
+        return NextResponse.json(await getNextNumero(user?.id))
       default:
         return NextResponse.json({ error: 'Tipo no especificado' }, { status: 400 })
     }

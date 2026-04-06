@@ -1,6 +1,8 @@
 import { auth } from './instance'
 import { headers } from 'next/headers'
-import { databasePool } from './instance'
+import { pool } from './db'
+
+import { ensureProfileForUser } from '@/lib/profile-repository'
 
 /**
  * Get current authenticated user from session
@@ -8,18 +10,16 @@ import { databasePool } from './instance'
  */
 export async function getCurrentUser() {
   const headersList = await headers()
-  const cookieHeader = headersList.get('cookie')
-  console.log('[getCurrentUser] cookies:', cookieHeader?.substring(0, 100))
-  
+
   const session = await auth.api.getSession({
     headers: headersList,
   })
 
-  console.log('[getCurrentUser] session:', session)
-
   if (!session?.user) {
     return null
   }
+
+  await ensureProfileForUser(session.user)
 
   return {
     id: session.user.id,
@@ -47,7 +47,7 @@ export async function requireAuth() {
  */
 export async function setAuthUser(userId: string) {
   try {
-    await databasePool.query('SELECT public.set_auth_user($1)', [userId])
+    await pool().query('SELECT public.set_auth_user($1)', [userId])
   } catch (error) {
     console.error('Failed to set auth user:', error)
     throw error
@@ -60,8 +60,8 @@ export async function setAuthUser(userId: string) {
  */
 export async function clearAuthUser() {
   try {
-    await databasePool.query("SELECT public.set_auth_user(NULL::uuid)")
-  } catch (error) {
+    await pool().query('SELECT public.set_auth_user(NULL::uuid)')
+  } catch {
     // Ignore errors when clearing
   }
 }

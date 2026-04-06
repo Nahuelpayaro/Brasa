@@ -485,7 +485,7 @@ export function AsadoCalculator() {
               variant="ghost"
               className="h-14 w-full rounded-xl border-0 bg-ember-gradient font-headline text-lg font-extrabold text-on-primary shadow-lg shadow-primary/20 transition-all hover:bg-transparent hover:text-on-primary active:scale-[0.97] dark:rounded-2xl dark:shadow-xl"
             >
-              <Link href={prefillHref} className="flex items-center justify-center gap-2">
+              <Link href="/" className="flex items-center justify-center gap-2">
                 Finalizar
                 <CheckCircle2 className="h-5 w-5" strokeWidth={2.25} />
               </Link>

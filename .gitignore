@@ -19,6 +19,12 @@ yarn-error.log*
 
 # env files
 .env*
+!.env.example
+
+# local ai/mcp config
+.mcp.json
+.claude/settings.local.json
+.opencode/package-lock.json
 
 # vercel
 .vercel

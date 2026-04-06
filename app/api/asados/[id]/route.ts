@@ -1,15 +1,13 @@
 import { NextResponse } from 'next/server'
-import { getAsadoById, deleteAsado } from '@/lib/asados-repository'
+import { deleteAsado, getAsadoDetailById } from '@/lib/asados-repository'
 import { getErrorMessage } from '@/lib/utils'
-import { createSupabaseServerClient } from '@/lib/supabase-server'
-import { getCurrentUser, setAuthUser } from '@/lib/auth/server'
+import { getCurrentUser } from '@/lib/auth/server'
 
 export async function GET(_: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const user = await getCurrentUser()
-    const supabase = await createSupabaseServerClient()
     const { id } = await context.params
-    const asado = await getAsadoById(id, user?.id, supabase)
+    const asado = await getAsadoDetailById(id, user?.id)
 
     if (!asado) {
       return NextResponse.json({ error: 'Asado no encontrado' }, { status: 404 })
@@ -31,9 +29,8 @@ export async function DELETE(_: Request, context: { params: Promise<{ id: string
       return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
     }
 
-    const supabase = await createSupabaseServerClient()
     const { id } = await context.params
-    await deleteAsado(id, supabase)
+    await deleteAsado(id)
     return NextResponse.json({ ok: true })
   } catch (error) {
     return NextResponse.json(

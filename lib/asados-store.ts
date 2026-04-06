@@ -1,5 +1,5 @@
 import { getErrorMessage } from '@/lib/utils'
-import type { Asado, Contacto, Division } from '@/lib/types'
+import type { Asado, AsadoDetail, Contacto, Division } from '@/lib/types'
 
 // ============================================================================
 // Client-side API functions
@@ -61,8 +61,8 @@ export async function getAsados(): Promise<Asado[]> {
   return get<{ asados: Asado[] }>('/api/asados').then((res) => res.asados)
 }
 
-export async function getAsadoById(id: string): Promise<Asado | null> {
-  return get<Asado>(`/api/asados/${id}`)
+export async function getAsadoById(id: string): Promise<AsadoDetail | null> {
+  return get<AsadoDetail>(`/api/asados/${id}`)
 }
 
 export async function deleteAsado(id: string): Promise<void> {
@@ -79,6 +79,16 @@ export async function updateAsado(asado: Asado): Promise<void> {
 
 export async function saveGastos(asadoId: string, gastos: { nombre: string; monto: number }[]): Promise<void> {
   return put('/api/gastos', { asadoId, gastos })
+}
+
+export async function saveMyExpense(
+  asadoId: string,
+  input: { montoTotal: number; participantId?: string }
+): Promise<void> {
+  return request(`/api/asados/${asadoId}/my-expense`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  })
 }
 
 export async function getGastos(asadoId: string): Promise<{ id: string; nombre: string; monto_total: number }[]> {

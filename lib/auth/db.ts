@@ -1,14 +1,14 @@
 import { Pool } from 'pg'
-import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
-import * as schema from './schema'
+
+import { prisma } from '@/lib/prisma'
 
 /**
- * Database connection using Drizzle ORM with PostgreSQL Pool
- * Lazy initialization to avoid errors during build (no DATABASE_URL at build time)
+ * Transitional auth database exports.
+ * - `db` now points to the shared Prisma client used by Better Auth.
+ * - `pool()` stays available only for legacy raw SQL helpers during coexistence.
  */
 
 let _pool: Pool | null = null
-let _db: NodePgDatabase<typeof schema> | null = null
 
 function getPool(): Pool {
   if (!_pool) {
@@ -22,20 +22,5 @@ function getPool(): Pool {
   return _pool
 }
 
-function getDb(): NodePgDatabase<typeof schema> {
-  if (!_db) {
-    _db = drizzle(getPool(), { schema })
-  }
-  return _db
-}
-
-// Proxy for lazy initialization
-const dbProxy: NodePgDatabase<typeof schema> = new Proxy({} as NodePgDatabase<typeof schema>, {
-  get(_target, prop) {
-    const db = getDb()
-    return (db as unknown as Record<string, unknown>)[prop as string]
-  },
-})
-
-export const db = dbProxy
+export const db = prisma
 export { getPool as pool }

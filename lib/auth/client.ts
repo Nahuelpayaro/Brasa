@@ -21,5 +21,5 @@ export async function signInWithEmail(data: { email: string; password: string })
 
 // Sign up with email and password
 export async function signUpWithEmail(data: { email: string; password: string; name: string }) {
-  return authClient.signIn.email(data)
+  return authClient.signUp.email(data)
 }

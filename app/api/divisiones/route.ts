@@ -1,18 +1,13 @@
 import { NextResponse } from 'next/server'
 import { getDivisiones, saveDivision, updateDivision, deleteDivision } from '@/lib/divisiones-repository'
 import { divisionWriteSchema } from '@/lib/server-operation-schemas'
-import { createSupabaseServerClient } from '@/lib/supabase-server'
-import { getCurrentUser, setAuthUser } from '@/lib/auth/server'
+import { getCurrentUser } from '@/lib/auth/server'
 import { getErrorMessage } from '@/lib/utils'
 
 export async function GET() {
   try {
     const user = await getCurrentUser()
-    if (user) {
-      await setAuthUser(user.id)
-    }
-    const supabase = await createSupabaseServerClient()
-    const divisiones = await getDivisiones(supabase)
+    const divisiones = await getDivisiones(user?.id)
     return NextResponse.json(divisiones)
   } catch (error) {
     return NextResponse.json(
@@ -29,10 +24,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
     }
 
-    await setAuthUser(user.id)
-    const supabase = await createSupabaseServerClient()
     const payload = divisionWriteSchema.parse(await request.json())
-    await saveDivision(payload, supabase)
+    await saveDivision(payload, user.id)
     return NextResponse.json({ ok: true })
   } catch (error) {
     return NextResponse.json(
@@ -49,16 +42,13 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
     }
 
-    await setAuthUser(user.id)
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')
     if (!id) {
       return NextResponse.json({ error: 'ID requerido' }, { status: 400 })
     }
-
-    const supabase = await createSupabaseServerClient()
     const payload = divisionWriteSchema.parse(await request.json())
-    await updateDivision(id, payload, supabase)
+    await updateDivision(id, payload, user.id)
     return NextResponse.json({ ok: true })
   } catch (error) {
     return NextResponse.json(
@@ -75,15 +65,12 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
     }
 
-    await setAuthUser(user.id)
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')
     if (!id) {
       return NextResponse.json({ error: 'ID requerido' }, { status: 400 })
     }
-
-    const supabase = await createSupabaseServerClient()
-    await deleteDivision(id, supabase)
+    await deleteDivision(id, user.id)
     return NextResponse.json({ ok: true })
   } catch (error) {
     return NextResponse.json(

@@ -3,7 +3,6 @@ import { AsadosList } from '@/components/asados-list'
 import { HomeStatsCard } from '@/components/home-stats-card'
 import { NewAsadoFab } from '@/components/new-asado-fab'
 import { PageShell } from '@/components/page-shell'
-import { createSupabaseServerClient } from '@/lib/supabase-server'
 import { getAsados } from '@/lib/asados-repository'
 import { getCurrentUser } from '@/lib/auth/server'
 import { getEstadisticas } from '@/lib/estadisticas-service'
@@ -15,8 +14,7 @@ export default async function HomePage() {
 
   try {
     const user = await getCurrentUser()
-    const supabase = await createSupabaseServerClient()
-    asados = await getAsados(user?.id, supabase)
+    asados = await getAsados(user?.id)
     stats = await getEstadisticas(asados)
   } catch {
     // Falls back to client-side fetch in each component

@@ -1,0 +1,261 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum InviteType {
+  GROUP
+  PERSONAL
+}
+
+model User {
+  id            String            @id
+  name          String
+  email         String            @unique
+  emailVerified Boolean           @default(false) @map("email_verified")
+  image         String?
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  sessions      Session[]
+  accounts      Account[]
+  profile       Profile?
+
+  ownedAsados       Asado[]            @relation("AsadoOwner")
+  participantLinks  AsadoParticipant[]
+  createdInvites    AsadoInvite[]      @relation("AsadoInviteCreator")
+  uploadedPhotos    AsadoPhoto[]       @relation("AsadoPhotoUploader")
+  createdGastos     Gasto[]            @relation("GastoCreator")
+  createdDivisions  Division[]         @relation("DivisionCreator")
+  createdContactos  Contacto[]         @relation("ContactoCreator")
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id
+  userId    String   @map("user_id")
+  token     String   @unique
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  userId                String    @map("user_id")
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at") @db.Timestamptz(6)
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at") @db.Timestamptz(6)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String   @unique
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([identifier])
+  @@map("verifications")
+}
+
+model Profile {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @unique @map("user_id")
+  nombre         String?
+  username       String?  @unique
+  avatarPublicId String?  @map("avatar_public_id")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profiles")
+}
+
+model Asado {
+  id          String             @id @default(uuid()) @db.Uuid
+  numero      Int
+  fecha       DateTime           @db.Date
+  lugar       String
+  notas       String?
+  montoTotal  Decimal            @default(0) @map("monto_total") @db.Decimal(10, 2)
+  ownerUserId String?            @map("owner_user_id")
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  owner       User?              @relation("AsadoOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  participants AsadoParticipant[]
+  invites      AsadoInvite[]
+  photos       AsadoPhoto[]
+  gastos       Gasto[]
+  divisions    Division[]
+
+  @@index([fecha])
+  @@index([ownerUserId])
+  @@unique([ownerUserId, numero])
+  @@map("asados")
+}
+
+model AsadoParticipant {
+  id             String               @id @default(uuid()) @db.Uuid
+  asadoId        String               @map("asado_id") @db.Uuid
+  userId         String?              @map("user_id")
+  nombre         String
+  normalizedName String?              @map("normalized_name")
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  asado          Asado                @relation(fields: [asadoId], references: [id], onDelete: Cascade)
+  user           User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  inviteLinks    AsadoInvite[]        @relation("InviteTargetParticipant")
+  ownedGastos    Gasto[]              @relation("GastoOwnerParticipant")
+  divisionEntries DivisionParticipant[]
+  uploadedPhotos AsadoPhoto[]         @relation("AsadoPhotoParticipantUploader")
+
+  @@unique([asadoId, userId])
+  @@index([asadoId])
+  @@index([userId])
+  @@index([asadoId, normalizedName])
+  @@map("asado_participants")
+}
+
+model AsadoInvite {
+  id                  String            @id @default(uuid()) @db.Uuid
+  asadoId             String            @map("asado_id") @db.Uuid
+  token               String            @unique
+  type                InviteType        @default(GROUP)
+  targetParticipantId String?           @map("target_participant_id") @db.Uuid
+  createdByUserId     String?           @map("created_by_user_id")
+  maxUses             Int?              @map("max_uses")
+  usedCount           Int               @default(0) @map("used_count")
+  expiresAt           DateTime?         @map("expires_at") @db.Timestamptz(6)
+  lastUsedAt          DateTime?         @map("last_used_at") @db.Timestamptz(6)
+  revokedAt           DateTime?         @map("revoked_at") @db.Timestamptz(6)
+  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  asado               Asado             @relation(fields: [asadoId], references: [id], onDelete: Cascade)
+  targetParticipant   AsadoParticipant? @relation("InviteTargetParticipant", fields: [targetParticipantId], references: [id], onDelete: SetNull)
+  createdByUser       User?             @relation("AsadoInviteCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@index([asadoId])
+  @@index([createdByUserId])
+  @@index([targetParticipantId])
+  @@map("asado_invites")
+}
+
+model AsadoPhoto {
+  id                    String            @id @default(uuid()) @db.Uuid
+  asadoId               String            @map("asado_id") @db.Uuid
+  uploadedByUserId      String?           @map("uploaded_by_user_id")
+  uploadedByParticipantId String?         @map("uploaded_by_participant_id") @db.Uuid
+  cloudinaryPublicId    String            @unique @map("cloudinary_public_id")
+  cloudinaryAssetId     String?           @unique @map("cloudinary_asset_id")
+  secureUrl             String            @map("secure_url")
+  resourceType          String            @default("image") @map("resource_type")
+  format                String?
+  width                 Int?
+  height                Int?
+  bytes                 Int?
+  originalFilename      String?           @map("original_filename")
+  sortOrder             Int               @default(0) @map("sort_order")
+  createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  asado                 Asado             @relation(fields: [asadoId], references: [id], onDelete: Cascade)
+  uploadedByUser        User?             @relation("AsadoPhotoUploader", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+  uploadedByParticipant AsadoParticipant? @relation("AsadoPhotoParticipantUploader", fields: [uploadedByParticipantId], references: [id], onDelete: SetNull)
+
+  @@index([asadoId, sortOrder])
+  @@index([uploadedByUserId])
+  @@index([uploadedByParticipantId])
+  @@map("asado_photos")
+}
+
+model Gasto {
+  id                 String            @id @default(uuid()) @db.Uuid
+  asadoId            String            @map("asado_id") @db.Uuid
+  ownerParticipantId String?           @map("owner_participant_id") @db.Uuid
+  createdByUserId    String?           @map("created_by_user_id")
+  nombre             String
+  descripcion        String?
+  montoTotal         Decimal           @map("monto_total") @db.Decimal(10, 2)
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  asado              Asado             @relation(fields: [asadoId], references: [id], onDelete: Cascade)
+  ownerParticipant   AsadoParticipant? @relation("GastoOwnerParticipant", fields: [ownerParticipantId], references: [id], onDelete: SetNull)
+  createdByUser      User?             @relation("GastoCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@index([asadoId])
+  @@index([ownerParticipantId])
+  @@index([createdByUserId])
+  @@map("gastos")
+}
+
+model Division {
+  id              String                @id @default(uuid()) @db.Uuid
+  asadoId         String?               @map("asado_id") @db.Uuid
+  createdByUserId String?               @map("created_by_user_id")
+  nombre          String
+  total           Decimal               @db.Decimal(10, 2)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  asado           Asado?                @relation(fields: [asadoId], references: [id], onDelete: SetNull)
+  createdByUser   User?                 @relation("DivisionCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  participantes   DivisionParticipant[]
+
+  @@index([asadoId])
+  @@index([createdByUserId])
+  @@map("divisiones")
+}
+
+model DivisionParticipant {
+  id            String            @id @default(uuid()) @db.Uuid
+  divisionId    String            @map("division_id") @db.Uuid
+  participantId String?           @map("participant_id") @db.Uuid
+  nombre        String
+  monto         Decimal           @db.Decimal(10, 2)
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  division      Division          @relation(fields: [divisionId], references: [id], onDelete: Cascade)
+  participant   AsadoParticipant? @relation(fields: [participantId], references: [id], onDelete: SetNull)
+
+  @@index([divisionId])
+  @@index([participantId])
+  @@map("division_participants")
+}
+
+model Contacto {
+  id              String   @id @default(uuid()) @db.Uuid
+  createdByUserId String?  @map("created_by_user_id")
+  nombre          String
+  alias           String?
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdByUser   User?    @relation("ContactoCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([createdByUserId, nombre])
+  @@index([nombre])
+  @@map("contactos")
+}

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
-import { createSupabaseServerClient } from '@/lib/supabase-server'
-import { getCurrentUser } from '@/lib/auth/server'
+
+import { requireAsadoAccess, requireAsadoOwnerAccess } from '@/lib/asado-access'
+import { addAsadoMemberByUsername, listAsadoMembers, removeAsadoMemberByUserId } from '@/lib/asado-members-repository'
 import { getErrorMessage } from '@/lib/utils'
 
 export async function GET(
@@ -9,29 +10,21 @@ export async function GET(
 ) {
   try {
     const { id } = await params
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-    const supabase = await createSupabaseServerClient()
-    const { data, error } = await supabase
-      .from('asado_members')
-      .select('user_id, joined_at, profiles(nombre, username)')
-      .eq('asado_id', id)
-
-    if (error) throw error
-
-    const members = (data ?? []).map((row) => {
-      const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles
-      return {
-        userId: row.user_id as string,
-        nombre: (profile as { nombre: string; username: string } | null)?.nombre ?? '',
-        username: (profile as { nombre: string; username: string } | null)?.username ?? '',
-        joinedAt: row.joined_at as string,
-      }
-    })
+    await requireAsadoAccess(id)
+    const members = await listAsadoMembers(id)
 
     return NextResponse.json({ members })
   } catch (error) {
+    const message = getErrorMessage(error, 'Error al cargar miembros')
+
+    if (message === 'Asado no encontrado en Prisma') {
+      return NextResponse.json({ error: message }, { status: 404 })
+    }
+
+    if (message === 'Sin acceso al asado') {
+      return NextResponse.json({ error: message }, { status: 403 })
+    }
+
     return NextResponse.json({ error: getErrorMessage(error, 'Error al cargar miembros') }, { status: 500 })
   }
 }
@@ -42,61 +35,39 @@ export async function POST(
 ) {
   try {
     const { id } = await params
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-    const supabase = await createSupabaseServerClient()
-    const { data: asado } = await supabase
-      .from('asados')
-      .select('owner_id')
-      .eq('id', id)
-      .single()
-
-    if (!asado || asado.owner_id !== user.id) {
-      return NextResponse.json({ error: 'Solo el dueño puede invitar' }, { status: 403 })
-    }
+    const ownerAccess = await requireAsadoOwnerAccess(id)
 
     const { username } = await req.json() as { username: string }
-
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('id, nombre, username')
-      .eq('username', username.toLowerCase().trim())
-      .single()
-
-    if (!profile) {
-      return NextResponse.json({ error: 'Usuario no encontrado' }, { status: 404 })
-    }
-
-    if (profile.id === user.id) {
-      return NextResponse.json({ error: 'No podés invitarte a vos mismo' }, { status: 400 })
-    }
-
-    const { data: existing } = await supabase
-      .from('asado_members')
-      .select('user_id')
-      .eq('asado_id', id)
-      .eq('user_id', profile.id)
-      .maybeSingle()
-
-    if (existing) {
-      return NextResponse.json({ error: 'Ya es miembro de este asado' }, { status: 400 })
-    }
-
-    const { error } = await supabase.from('asado_members').insert({
-      asado_id: id,
-      user_id: profile.id,
-      invited_by: user.id,
+    const member = await addAsadoMemberByUsername({
+      asadoId: id,
+      ownerUserId: ownerAccess.authUser!.id,
+      username,
     })
-
-    if (error) throw error
 
     return NextResponse.json({
       ok: true,
-      member: { userId: profile.id, nombre: profile.nombre, username: profile.username, joinedAt: new Date().toISOString() },
+      member,
     })
   } catch (error) {
-    return NextResponse.json({ error: getErrorMessage(error, 'Error al invitar') }, { status: 500 })
+    const message = getErrorMessage(error, 'Error al invitar')
+
+    if (message === 'Asado no encontrado en Prisma') {
+      return NextResponse.json({ error: message }, { status: 404 })
+    }
+
+    if (message === 'Solo el dueño puede acceder a esta operación') {
+      return NextResponse.json({ error: 'Solo el dueño puede invitar' }, { status: 403 })
+    }
+
+    if (
+      message === 'Usuario no encontrado' ||
+      message === 'No podés invitarte a vos mismo' ||
+      message === 'Ya es miembro de este asado'
+    ) {
+      return NextResponse.json({ error: message }, { status: message === 'Usuario no encontrado' ? 404 : 400 })
+    }
+
+    return NextResponse.json({ error: message }, { status: 500 })
   }
 }
 
@@ -106,32 +77,27 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params
-    const user = await getCurrentUser()
-    if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-    const supabase = await createSupabaseServerClient()
-    const { data: asado } = await supabase
-      .from('asados')
-      .select('owner_id')
-      .eq('id', id)
-      .single()
-
-    if (!asado || asado.owner_id !== user.id) {
-      return NextResponse.json({ error: 'Solo el dueño puede quitar miembros' }, { status: 403 })
-    }
+    await requireAsadoOwnerAccess(id)
 
     const { userId } = await req.json() as { userId: string }
-
-    const { error } = await supabase
-      .from('asado_members')
-      .delete()
-      .eq('asado_id', id)
-      .eq('user_id', userId)
-
-    if (error) throw error
+    await removeAsadoMemberByUserId({ asadoId: id, userId })
 
     return NextResponse.json({ ok: true })
   } catch (error) {
-    return NextResponse.json({ error: getErrorMessage(error, 'Error al quitar miembro') }, { status: 500 })
+    const message = getErrorMessage(error, 'Error al quitar miembro')
+
+    if (message === 'Asado no encontrado en Prisma') {
+      return NextResponse.json({ error: message }, { status: 404 })
+    }
+
+    if (message === 'Solo el dueño puede acceder a esta operación') {
+      return NextResponse.json({ error: 'Solo el dueño puede quitar miembros' }, { status: 403 })
+    }
+
+    if (message === 'Miembro no encontrado') {
+      return NextResponse.json({ error: message }, { status: 404 })
+    }
+
+    return NextResponse.json({ error: message }, { status: 500 })
   }
 }

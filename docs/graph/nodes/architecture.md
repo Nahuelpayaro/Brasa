@@ -1,108 +1,77 @@
 # Architecture Overview
 
-## Stack
+## Estado Actual
+
+> **Activo**: Neon + Prisma + Better Auth + Cloudinary  
+> **Histórico**: Supabase/Drizzle quedan solo como referencia de migración en docs viejas.
+
+## Stack activo
 
 - **Framework**: Next.js 16 con App Router
-- **Base de datos**: Supabase (PostgreSQL)
+- **Base de datos**: Neon Postgres
+- **ORM / acceso**: Prisma
+- **Auth**: Better Auth sobre Prisma
+- **Fotos**: Cloudinary + metadata en Prisma
 - **UI**: Tailwind CSS v4 + shadcn/ui + Radix UI
-- **Estado**: React hooks (useState, useCallback, useMemo)
 - **Validación**: Zod
-- **Estilos**: Design tokens con variables CSS
 
-## Arquitectura por Capas
+## Arquitectura por capas
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                    PRESENTATION LAYER                           │
-│                                                                 │
-│  Server Components          Client Components                    │
-│  ├─ app/page.tsx           ├─ asados-list.tsx                  │
-│  ├─ estadisticas/page.tsx   ├─ asado-form.tsx                   │
-│  └─ asado/[id]/page.tsx     └─ standalone-divisora.tsx          │
+│  Server Components + Client Components                         │
 └─────────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                      SERVICE LAYER                              │
-│                                                                 │
-│  ┌─────────────────┐              ┌─────────────────┐          │
-│  │  asados-store   │              │   API Routes    │          │
-│  │  (cliente)      │ ───fetch──► │  app/api/*      │          │
-│  └─────────────────┘              └─────────────────┘          │
+│                      APPLICATION LAYER                          │
+│  asados-store.ts (cliente)  +  app/api/* (server)              │
 └─────────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                    DATA ACCESS LAYER                             │
-│                                                                 │
-│  ┌─────────────────────────────────────────────────────────┐    │
-│  │                    REPOSITORIES                          │    │
-│  │  asados-repository.ts    │ contactos-repository.ts      │    │
-│  │  divisiones-repository.ts │ ...                          │    │
-│  └─────────────────────────────────────────────────────────┘    │
+│                    DATA ACCESS LAYER                            │
+│  lib/*-repository.ts  +  lib/prisma.ts                         │
 └─────────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                      DATA SOURCE                                 │
-│                                                                 │
-│  Supabase PostgreSQL + Storage                                   │
+│                     ACTIVE DATA SOURCES                         │
+│  Neon Postgres (domain/auth) + Cloudinary (assets)             │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-## Flujo de Request
+## Flujo principal
 
-### Cliente → Server (Lectura)
+### Cliente → API → Prisma
 
-```
-1. Component llama a store function (getAsados)
-2. Store hace fetch a /api/asados
-3. API Route recibe request
-4. API Route crea Supabase server client
-5. API Route llama a repository.getAsados(supabase)
-6. Repository ejecuta query en Supabase
-7. Repository mapea resultado a tipo TypeScript
-8. Response sube por la cadena inversa
-```
+1. Client Component usa `asados-store.ts`
+2. Store hace fetch a `app/api/*`
+3. API route valida input, resuelve auth/access
+4. Repository Prisma ejecuta la operación
+5. La response vuelve con shape compatible para la UI
 
-### Cliente → Server (Escritura)
+### Server Component → Prisma
 
-```
-1. Component llama a store function (saveAsado)
-2. Store hace POST a /api/asados con body
-3. API Route recibe request
-4. API Route valida body con Zod schema
-5. API Route crea Supabase server client
-6. API Route llama a repository.saveAsado(payload, supabase)
-7. Repository ejecuta insert en Supabase
-8. Response sube confirmando éxito
-```
-
-### Server Component (Lectura Directa)
-
-```
 1. Server Component importa repository
-2. Server Component crea Supabase server client
-3. Server Component llama a repository.getAsados(supabase)
-4. Repository ejecuta query
-5. Server Component recibe datos y renderiza
-```
+2. Repository usa `lib/prisma.ts`
+3. Prisma consulta Neon
+4. Server Component renderiza con datos ya listos
 
-## Principios de Diseño
+## Decisiones activas
 
-1. **Separación de concerns**: Cada capa tiene una responsabilidad clara
-2. **Inyección de dependencias**: Repositories reciben el cliente
-3. **Tipado estricto**: Sin `any`, tipos en todos lados
-4. **Consistencia**: Patrones uniformes entre entidades
+- **Compatibilidad progresiva de UI**: la UI todavía puede consumir `fotos: string[]` o `asistentes: string[]`, pero la fuente real es Prisma.
+- **Participantes primero**: `AsadoParticipant` es el eje para invitados, gastos propios, fotos y membresía vinculada.
+- **Auth unificado**: Better Auth reemplaza al auth legado; ya no hay runtime activo de Supabase Auth.
 
-## Decisiones de Arquitectura
+## Histórico
 
-Ver:
-- [[edges/relationships|Decisión: Repository Pattern]]
-- [[../better-auth/MIGRATION-SUPABASE-BETTER-AUTH|Decisión: Auth con Better Auth]]
+- La arquitectura previa con Supabase/Drizzle se considera **histórica**.
+- Puede seguir apareciendo en docs de migración, pero no describe el runtime activo.
 
 ## Navegación
 
 - [[index|Volver al mapa]]
 - [[data-layer|Data Layer detallado]]
-- [[supabase-pattern|Supabase usage]]
+- [[database|Database Schema]]

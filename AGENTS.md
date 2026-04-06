@@ -6,10 +6,11 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 App para registrar asados, asistentes y gastos. Incluye divisora de gastos.
 Usuario objetivo: argentinos 20-40 años, tech-savvy medio.
 
-## Stack
+## Stack activo
 - Next.js 16 con App Router
-- Supabase (base de datos + almacenamiento de fotos)
+- Neon Postgres + Prisma ORM
 - **Better Auth** para autenticación
+- Cloudinary para uploads de fotos
 - Tailwind CSS v4 + shadcn/ui
 - TypeScript (strict mode habilitado, no ignorar errores de build)
 - pnpm
@@ -17,7 +18,8 @@ Usuario objetivo: argentinos 20-40 años, tech-savvy medio.
 ## Comandos
 - Dev: `pnpm dev`
 - Build: `pnpm build`
-- Variables de entorno en `.env.local`: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- Prisma: `pnpm db:generate`, `pnpm db:migrate`, `pnpm db:migrate:deploy`, `pnpm db:push`, `pnpm db:studio`
+- Variables de entorno en `.env.local`: `DATABASE_URL`, `DIRECT_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` o `NEXT_PUBLIC_APP_URL`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
 
 ## Arquitectura
 
@@ -28,44 +30,47 @@ Usuario objetivo: argentinos 20-40 años, tech-savvy medio.
 
 ### Capas principales
 - **`lib/asados-store.ts`** — lógica de acceso para Client Components. Funciones: `getAsados`, `getAsadoById`, `getNextNumero`, `saveAsado`, `updateAsado`, `deleteAsado`, `getGastos`, `saveGastos`, `getEstadisticas`. **Solo usa API routes, no accede directo a DB.**
-- **`lib/*-repository.ts`** — acceso directo a Supabase. Recibe el cliente como parámetro.
+- **`lib/*-repository.ts`** — acceso server-side a Prisma/Neon.
+- **`lib/prisma.ts`** — singleton seguro de Prisma con adapter de Neon.
 - **`lib/types.ts`** — tipos TypeScript globales.
-- **`lib/supabase.ts`** — cliente Supabase browser (para Client Components).
-- **`lib/supabase-server.ts`** — factory de cliente Supabase server.
-- **`lib/utils.ts`** — helpers: `cn()` para merge de clases, `formatearFecha()` para parsear fechas sin problemas de timezone.
+- **`lib/utils.ts`** — helpers: `cn()` para merge de clases Tailwind, `formatearFecha()` para parsear fechas sin problemas de timezone.
 
 ### Patrón de componentes
-- **Server Components** (`app/page.tsx`) → usan repository directo con server client
-- **Client Components** (`'use client'`) → usan `asados-store.ts` que delega a API routes
-- **API Routes** (`app/api/*`) → validan, crean server client, llaman a repository
+- **Server Components** (`app/page.tsx`) → usan repositories Prisma directo cuando conviene.
+- **Client Components** (`'use client'`) → usan `asados-store.ts` que delega a API routes.
+- **API Routes** (`app/api/*`) → validan, resuelven auth/access y llaman a repositories Prisma.
 
 ### Fotos
-Las fotos se suben a Supabase Storage via `POST /api/upload` (recibe `FormData`, retorna `{ urls: string[] }`). Las URLs se guardan como array en la columna `fotos` de la tabla `asados`.
+Las fotos nuevas usan Cloudinary con upload firmado + registro de metadata en Prisma (`AsadoPhoto`). La UI todavía mantiene compatibilidad con `fotos: string[]` donde conviene, pero la fuente rica es `AsadoPhoto`.
 
-### Base de datos (Supabase)
+### Base de datos activa (Neon + Prisma)
 
 **Schema completo ver:** [[docs/graph/nodes/database|Database Schema]]
 
 ```
-asados:       id (UUID), numero (INT UNIQUE), fecha (DATE), lugar, notas, fotos (TEXT[]), 
-              monto_total (NUMERIC), owner_id (FK → auth.users), created_at
-asistentes:   id, asado_id (FK → asados, CASCADE DELETE), nombre
-gastos:       id, asado_id (FK → asados, CASCADE DELETE), nombre, monto_total (NUMERIC), created_by (FK → auth.users)
-contactos:    id, nombre (UNIQUE), alias, created_at
-divisiones:   id, nombre, total (NUMERIC), asado_id (FK → asados), created_at
-division_participantes: id, division_id (FK → divisiones, CASCADE DELETE), nombre, monto
-profiles:     id (FK → auth.users), nombre, username (UNIQUE), created_at
-asado_members: asado_id (FK → asados), user_id (FK → auth.users), invited_by, joined_at (PK: asado_id, user_id)
+users / sessions / accounts / verifications: tablas Better Auth
+profiles:     userId (FK → users), nombre, username, avatarPublicId, createdAt
+asados:       id (UUID), numero (INT UNIQUE), fecha (DATE), lugar, notas,
+              monto_total (DECIMAL), owner_user_id (FK → users), createdAt
+asado_participants: id, asado_id (FK → asados), user_id (nullable FK → users), nombre, normalized_name
+asado_invites: id, asado_id (FK → asados), token, type, target_participant_id, created_by_user_id, used_count
+asado_photos: id, asado_id (FK → asados), uploaded_by_user_id, uploaded_by_participant_id,
+              cloudinary_public_id, secure_url, metadata...
+gastos:       id, asado_id (FK → asados), owner_participant_id (FK → asado_participants),
+              nombre, monto_total (DECIMAL), created_by_user_id
+contactos:    id, created_by_user_id, nombre, alias, createdAt
+divisiones:   id, nombre, total (DECIMAL), asado_id, created_by_user_id, createdAt
+division_participants: id, division_id (FK → divisiones), participant_id (nullable FK → asado_participants), nombre, monto
 ```
 
 ### Separación de conceptos importante
 - `asados.monto_total` = lo que costó el asado en sí (carne, carbón, etc.). Se guarda directamente en la tabla `asados`.
-- Tabla `gastos` = desglose por persona para la **divisora de gastos**. Registra quién puso cuánto del gasto total del grupo (puede incluir bebidas, postre, extras). Son dos conceptos distintos que NO se deben mezclar.
+- Tabla `gastos` = desglose por participante para la **divisora de gastos**. Registra quién puso cuánto del gasto total del grupo (puede incluir bebidas, postre, extras). Son dos conceptos distintos que NO se deben mezclar.
 
-Los queries usan joins: `.select('*, asistentes(nombre), gastos(id, nombre, monto_total)')`.
+En compatibilidad de UI todavía puede aparecer `asistentes: string[]` o `fotos: string[]`, pero la composición rica sale de participantes/fotos/gastos en Prisma.
 
 ### Auth con Better Auth
-El proyecto usa Better Auth (ver [[docs/better-auth/MIGRATION-SUPABASE-BETTER-AUTH]]). RLS habilitado en todas las tablas.
+El proyecto usa Better Auth sobre Prisma. Hay soporte para owner, participante logueado y guest participant por claim firmado en flujos nuevos.
 
 ## Rutas existentes (no romper)
 - `/` — lista de asados
@@ -76,7 +81,7 @@ El proyecto usa Better Auth (ver [[docs/better-auth/MIGRATION-SUPABASE-BETTER-AU
 ## Reglas
 - TypeScript strict: nunca usar `any`, nunca ignorar errores de build
 - Mantener nombres de funciones existentes en `asados-store.ts`
-- No usar localStorage, todo va a Supabase
+- No usar localStorage para persistencia de dominio
 - Componentes UI de shadcn/ui cuando sea posible
 - `cn()` de `lib/utils.ts` para merge de clases Tailwind
 - `next.config.mjs` tiene `images.unoptimized: true`; no usar `<Image>` de Next.js con optimización
@@ -91,6 +96,7 @@ El proyecto usa Better Auth (ver [[docs/better-auth/MIGRATION-SUPABASE-BETTER-AU
 ## Limitaciones conocidas
 - `getEstadisticas()` trae todos los asados para calcular stats (no escala a miles de registros, aceptable para el uso actual)
 - `getNextNumero()` puede tener race condition con concurrencia simultánea (mitigado con UNIQUE constraint en `numero`)
+- La UI todavía usa algunos campos de compatibilidad (`fotos`, `asistentes`) mientras adopta de a poco el payload enriquecido de Prisma.
 
 ## Knowledge Graph
 

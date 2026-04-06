@@ -9,6 +9,24 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
+function getRegistroErrorMessage(message: string) {
+  const normalized = message.toLowerCase()
+
+  if (normalized.includes('already') || normalized.includes('exist') || normalized.includes('email')) {
+    return 'Ya existe una cuenta con ese email.'
+  }
+
+  if (normalized.includes('password')) {
+    return 'La contraseña no cumple los requisitos. Usá al menos 6 caracteres.'
+  }
+
+  if (normalized.includes('name')) {
+    return 'Revisá el nombre e intentá de nuevo.'
+  }
+
+  return 'No pudimos crear tu cuenta. Intentá de nuevo.'
+}
+
 export default function RegistroPage() {
   const router = useRouter()
 
@@ -37,20 +55,16 @@ export default function RegistroPage() {
       })
 
       if (result.error) {
-        const errorMessage = result.error.message || ''
-        if (errorMessage.includes('already registered') || errorMessage.includes('email')) {
-          setError('Ya existe una cuenta con ese email.')
-        } else {
-          setError('No pudimos crear tu cuenta. Intentá de nuevo.')
-        }
+        setError(getRegistroErrorMessage(result.error.message || ''))
         setLoading(false)
         return
       }
 
       router.push('/')
       router.refresh()
-    } catch {
-      setError('No pudimos crear tu cuenta. Intentá de nuevo.')
+    } catch (error) {
+      const message = error instanceof Error ? error.message : ''
+      setError(getRegistroErrorMessage(message))
       setLoading(false)
     }
   }
@@ -111,6 +125,9 @@ export default function RegistroPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
+              <p className="text-xs text-muted-foreground">
+                Usá al menos 6 caracteres.
+              </p>
             </div>
 
             {error && (

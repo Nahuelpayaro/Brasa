@@ -1,0 +1,33 @@
+import { NextResponse } from 'next/server'
+
+import { getAsadoAccessContext } from '@/lib/asado-access'
+import { getErrorMessage } from '@/lib/utils'
+
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const { id } = await params
+    const context = await getAsadoAccessContext(id)
+
+    return NextResponse.json({
+      access: {
+        asado: context.asado,
+        role: context.role,
+        canView: context.canView,
+        canUploadPhotos: context.canUploadPhotos,
+        canEditOwnExpense: context.canEditOwnExpense,
+        canManageParticipants: context.canManageParticipants,
+        authUser: context.authUser,
+        participant: context.participant,
+        guestClaim: context.guestClaim,
+      },
+    })
+  } catch (error) {
+    const message = getErrorMessage(error, 'Error al resolver acceso del asado')
+
+    if (message === 'Asado no encontrado en Prisma') {
+      return NextResponse.json({ error: message }, { status: 404 })
+    }
+
+    return NextResponse.json({ error: message }, { status: 500 })
+  }
+}

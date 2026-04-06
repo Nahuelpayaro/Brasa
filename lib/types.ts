@@ -11,6 +11,49 @@ export interface Asado {
   ownerId?: string
 }
 
+export interface AsadoPhotoMeta {
+  id: string
+  publicId: string
+  assetId: string | null
+  secureUrl: string
+  uploadedByUserId: string | null
+  uploadedByParticipantId: string | null
+  resourceType: string
+  format: string | null
+  width: number | null
+  height: number | null
+  bytes: number | null
+  originalFilename: string | null
+  sortOrder: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AsadoParticipantDetail {
+  id: string
+  nombre: string
+  normalizedName: string | null
+  userId: string | null
+  linkedUsername: string | null
+  linkedNombre: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AsadoGastoDetail {
+  id: string
+  nombre: string
+  monto_total: number
+}
+
+export interface AsadoDetail extends Asado {
+  photosMeta?: AsadoPhotoMeta[]
+  participants?: AsadoParticipantDetail[]
+  members?: AsadoMember[]
+  gastos?: AsadoGastoDetail[]
+  linkedDivision?: Division
+}
+
 export interface AsadoMember {
   userId: string
   nombre: string

@@ -9,12 +9,13 @@ import type { AsadoMember } from '@/lib/types'
 interface AsadoMembersPanelProps {
   asadoId: string
   isOwner: boolean
+  initialMembers?: AsadoMember[]
 }
 
-export function AsadoMembersPanel({ asadoId, isOwner }: AsadoMembersPanelProps) {
-  const [members, setMembers] = useState<AsadoMember[]>([])
+export function AsadoMembersPanel({ asadoId, isOwner, initialMembers = [] }: AsadoMembersPanelProps) {
+  const [members, setMembers] = useState<AsadoMember[]>(initialMembers)
   const [username, setUsername] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(initialMembers.length === 0)
   const [inviting, setInviting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -32,8 +33,13 @@ export function AsadoMembersPanel({ asadoId, isOwner }: AsadoMembersPanelProps) 
   }, [asadoId])
 
   useEffect(() => {
+    if (initialMembers.length > 0) {
+      setLoading(false)
+      return
+    }
+
     loadMembers()
-  }, [loadMembers])
+  }, [initialMembers.length, loadMembers])
 
   async function handleInvite(e: React.FormEvent) {
     e.preventDefault()
@@ -123,7 +129,7 @@ export function AsadoMembersPanel({ asadoId, isOwner }: AsadoMembersPanelProps) 
           <Input
             value={username}
             onChange={(e) => {
-              setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))
+              setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))
               setError(null)
             }}
             placeholder="@username"
@@ -147,7 +153,7 @@ export function AsadoMembersPanel({ asadoId, isOwner }: AsadoMembersPanelProps) 
 
       {members.length === 0 && isOwner && (
         <p className="mt-2 text-xs text-on-surface-variant">
-          Invitá amigos por su username para que vean este asado.
+          Invitá amigos por su username para que vean este asado. Puede incluir letras, números, guiones y guion bajo.
         </p>
       )}
     </section>

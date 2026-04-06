@@ -9,6 +9,21 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
+function getLoginErrorMessage(message: string) {
+  const normalized = message.toLowerCase()
+
+  if (
+    normalized.includes('invalid') ||
+    normalized.includes('credential') ||
+    normalized.includes('password') ||
+    normalized.includes('unauthorized')
+  ) {
+    return 'Email o contraseña incorrectos.'
+  }
+
+  return 'Ocurrió un error. Intentá de nuevo.'
+}
+
 function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -28,15 +43,16 @@ function LoginForm() {
       const result = await signIn({ email, password })
 
       if (result.error) {
-        setError('Email o contraseña incorrectos.')
+        setError(getLoginErrorMessage(result.error.message || ''))
         setLoading(false)
         return
       }
 
       router.push(redirect)
       router.refresh()
-    } catch {
-      setError('Ocurrió un error. Intentá de nuevo.')
+    } catch (error) {
+      const message = error instanceof Error ? error.message : ''
+      setError(getLoginErrorMessage(message))
       setLoading(false)
     }
   }
