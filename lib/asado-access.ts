@@ -55,7 +55,17 @@ export async function getAsadoAccessContext(asadoId: string): Promise<AsadoAcces
 
   const isOwner = Boolean(authUser && asado.ownerUserId === authUser.id)
   const participant = isOwner
-    ? accountParticipant ?? guestAccess?.participant ?? null
+    ? accountParticipant
+      ? {
+          ...accountParticipant,
+          source: 'account' as const,
+        }
+      : guestAccess
+        ? {
+            ...guestAccess.participant,
+            source: 'guest_claim' as const,
+          }
+        : null
     : accountParticipant
       ? {
           ...accountParticipant,
