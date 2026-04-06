@@ -1,7 +1,5 @@
 import 'server-only'
 
-import type { Prisma } from '@prisma/client'
-
 import { listAsadoMembers } from '@/lib/asado-members-repository'
 import { listAsadoPhotos } from '@/lib/asado-photos-repository'
 import { listAsadoSplitExpenses, saveAsadoSplitExpenses } from '@/lib/gastos-prisma-repository'
@@ -11,7 +9,6 @@ import type { Asado } from '@/lib/types'
 import { normalizarNombre } from '@/lib/utils'
 
 type AsadosDbClient = typeof prisma
-type AsadosMutationClient = typeof prisma | Prisma.TransactionClient
 
 export type AsadoDetailRecord = Asado & {
   participants: {
@@ -122,7 +119,7 @@ type ExistingParticipant = {
 async function syncAsadoParticipants(
   asadoId: string,
   asistentes: string[],
-  db: AsadosMutationClient = prisma,
+  db: AsadosDbClient = prisma,
 ) {
   const normalizedNames = normalizeParticipantNames(asistentes)
   const desiredNamesByKey = new Map(normalizedNames.map((nombre) => [nombre.toLowerCase(), nombre] as const))
@@ -424,47 +421,43 @@ export async function saveAsado(
   _client?: unknown,
   db: AsadosDbClient = prisma,
 ): Promise<void> {
-  await db.$transaction(async (tx: Prisma.TransactionClient) => {
-    await tx.asado.create({
-      data: {
-        id: asado.id,
-        numero: asado.numero,
-        fecha: new Date(asado.fecha),
-        lugar: asado.lugar,
-        notas: asado.notas ?? null,
-        montoTotal: asado.montoTotal,
-        ownerUserId: ownerId ?? null,
-      },
-    })
-
-    await syncAsadoParticipants(asado.id, asado.asistentes, tx)
+  await db.asado.create({
+    data: {
+      id: asado.id,
+      numero: asado.numero,
+      fecha: new Date(asado.fecha),
+      lugar: asado.lugar,
+      notas: asado.notas ?? null,
+      montoTotal: asado.montoTotal,
+      ownerUserId: ownerId ?? null,
+    },
   })
+
+  await syncAsadoParticipants(asado.id, asado.asistentes, db)
 }
 
 export async function updateAsado(updatedAsado: Asado, _client?: unknown, db: AsadosDbClient = prisma): Promise<void> {
-  await db.$transaction(async (tx: Prisma.TransactionClient) => {
-    const existing = await tx.asado.findUnique({
-      where: { id: updatedAsado.id },
-      select: { id: true },
-    })
-
-    if (!existing) {
-      throw new Error('El asado que intentás actualizar ya no existe')
-    }
-
-    await tx.asado.update({
-      where: { id: updatedAsado.id },
-      data: {
-        numero: updatedAsado.numero,
-        fecha: new Date(updatedAsado.fecha),
-        lugar: updatedAsado.lugar,
-        notas: updatedAsado.notas ?? null,
-        montoTotal: updatedAsado.montoTotal,
-      },
-    })
-
-    await syncAsadoParticipants(updatedAsado.id, updatedAsado.asistentes, tx)
+  const existing = await db.asado.findUnique({
+    where: { id: updatedAsado.id },
+    select: { id: true },
   })
+
+  if (!existing) {
+    throw new Error('El asado que intentás actualizar ya no existe')
+  }
+
+  await db.asado.update({
+    where: { id: updatedAsado.id },
+    data: {
+      numero: updatedAsado.numero,
+      fecha: new Date(updatedAsado.fecha),
+      lugar: updatedAsado.lugar,
+      notas: updatedAsado.notas ?? null,
+      montoTotal: updatedAsado.montoTotal,
+    },
+  })
+
+  await syncAsadoParticipants(updatedAsado.id, updatedAsado.asistentes, db)
 }
 
 export async function deleteAsado(id: string, _client?: unknown, db: AsadosDbClient = prisma): Promise<void> {
