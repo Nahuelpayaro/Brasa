@@ -48,13 +48,20 @@ import { DivisoraGastos } from '@/components/divisora-gastos'
 import { AsadoMembersPanel } from '@/components/asado-members-panel'
 import { useAuthSession } from '@/lib/auth/hooks'
 import { MAX_UPLOAD_FILES, uploadAsadoPhotoUrls } from '@/lib/upload-client'
-import { cn, formatearFecha, formatearMoneda, getErrorMessage } from '@/lib/utils'
+import { cn, formatearFecha, formatearMoneda, getErrorMessage, normalizarNombre } from '@/lib/utils'
 import { toast } from 'sonner'
 import { asadoSchema, limpiarAsistentes } from '@/lib/asado-validation'
 
 interface AsistenteEntry {
   id: string
   nombre: string
+}
+
+interface ParticipantListItem {
+  id: string
+  nombre: string
+  linkedUsername: string | null
+  hasLinkedAccount: boolean
 }
 
 interface AsadoDetailPageProps {
@@ -71,6 +78,52 @@ function inicialesAsistente(nombre: string): string {
   const parts = t.split(/\s+/).filter(Boolean)
   if (parts.length >= 2) return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase()
   return parts[0].slice(0, 2).toUpperCase()
+}
+
+function buildParticipantItems(asado: AsadoDetail | null): ParticipantListItem[] {
+  if (!asado) return []
+
+  const asistentes = asado.asistentes ?? []
+  const participants = asado.participants ?? []
+
+  if (participants.length === 0) {
+    return asistentes.map((nombre) => ({
+      id: nombre,
+      nombre,
+      linkedUsername: null,
+      hasLinkedAccount: false,
+    }))
+  }
+
+  const participantsByName = new Map<string, ParticipantListItem[]>()
+
+  for (const participant of participants) {
+    const normalizedName = normalizarNombre(participant.nombre)
+    const existing = participantsByName.get(normalizedName) ?? []
+
+    existing.push({
+      id: participant.id,
+      nombre: participant.linkedNombre ?? participant.nombre,
+      linkedUsername: participant.linkedUsername,
+      hasLinkedAccount: Boolean(participant.userId),
+    })
+
+    participantsByName.set(normalizedName, existing)
+  }
+
+  return asistentes.map((asistente) => {
+    const normalizedName = normalizarNombre(asistente)
+    const matchedParticipant = participantsByName.get(normalizedName)?.shift()
+
+    return (
+      matchedParticipant ?? {
+        id: asistente,
+        nombre: asistente,
+        linkedUsername: null,
+        hasLinkedAccount: false,
+      }
+    )
+  })
 }
 
 const fieldInputClass =
@@ -163,19 +216,7 @@ export function AsadoDetailPage({
       }))
 
   const fotos = photoItems.map((photo) => photo.url)
-  const participantItems = asado?.participants?.length
-    ? asado.participants.map((participant) => ({
-        id: participant.id,
-        nombre: participant.linkedNombre ?? participant.nombre,
-        linkedUsername: participant.linkedUsername,
-        hasLinkedAccount: Boolean(participant.userId),
-      }))
-    : (asado?.asistentes ?? []).map((nombre) => ({
-        id: nombre,
-        nombre,
-        linkedUsername: null,
-        hasLinkedAccount: false,
-      }))
+  const participantItems = buildParticipantItems(asado)
 
   const isOwner = !!session?.user?.id && session.user.id === asado?.ownerId
 

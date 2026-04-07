@@ -2,18 +2,24 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 
 import { requireAuth } from '@/lib/auth/server'
-import { ensureProfileForUser, getProfileByUserId, updateProfileForUser } from '@/lib/profile-repository'
+import {
+  PROFILE_NAME_MAX_LENGTH,
+  PROFILE_USERNAME_MAX_LENGTH,
+  PROFILE_USERNAME_MIN_LENGTH,
+  PROFILE_USERNAME_REGEX,
+} from '@/lib/profile'
+import { ensureProfileForUser, updateProfileForUser } from '@/lib/profile-repository'
 import { getErrorMessage } from '@/lib/utils'
 
 const updateProfileSchema = z
   .object({
-    nombre: z.string().trim().min(1).max(80).nullable().optional(),
+    nombre: z.string().trim().min(1).max(PROFILE_NAME_MAX_LENGTH).nullable().optional(),
     username: z
       .string()
       .trim()
-      .min(3)
-      .max(30)
-      .regex(/^[a-zA-Z0-9_.]+$/, 'Username inválido')
+      .min(PROFILE_USERNAME_MIN_LENGTH)
+      .max(PROFILE_USERNAME_MAX_LENGTH)
+      .regex(PROFILE_USERNAME_REGEX, 'Username inválido')
       .optional(),
     avatarPublicId: z.string().trim().max(255).nullable().optional(),
   })
