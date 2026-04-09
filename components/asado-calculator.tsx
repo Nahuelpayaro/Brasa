@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import Link from 'next/link'
 import {
@@ -24,7 +24,9 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import {
   calcularResultadoAsado,
   contextoSugerencias,
+  formatKgValue,
   getSugerencias,
+  normalizarSeleccionCortes,
   toKg,
   type Corte,
   type Estilo,
@@ -63,14 +65,16 @@ const puntoCoccion: Record<Estilo, { label: string; barClass: string }> = {
 }
 
 function kgParts(gramos: number) {
-  const v = (gramos / 1000).toFixed(1)
+  const v = formatKgValue(gramos)
   return { value: v, unit: 'kg' }
 }
 
 type CorteResultado = {
   corte: Corte
-  gramos: number
+  gramosCompra: number
+  gramosCrudos: number
   label: string
+  detalle?: string
 }
 
 function ResultadoCorteRow({
@@ -82,7 +86,7 @@ function ResultadoCorteRow({
   Icon: LucideIcon
   countUpEnabled: boolean
 }) {
-  const animatedGramos = useCountUp(item.gramos, {
+  const animatedGramos = useCountUp(item.gramosCompra, {
     duration: 800,
     enabled: countUpEnabled,
   })
@@ -90,10 +94,13 @@ function ResultadoCorteRow({
 
   return (
     <div className="flex items-center justify-between rounded-xl bg-surface-container-low p-4 dark:border dark:border-outline-variant/5 dark:bg-surface-container">
-      <div className="flex items-center gap-3">
-        <Icon className="h-5 w-5 shrink-0 text-primary dark:text-primary/80" />
-        <span className="font-bold text-on-surface dark:font-semibold dark:text-on-surface/90">{item.label}</span>
-      </div>
+        <div className="flex min-w-0 items-start gap-3">
+          <Icon className="mt-0.5 h-5 w-5 shrink-0 text-primary dark:text-primary/80" />
+          <div className="min-w-0">
+            <p className="font-bold text-on-surface dark:font-semibold dark:text-on-surface/90">{item.label}</p>
+            {item.detalle ? <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">{item.detalle}</p> : null}
+          </div>
+        </div>
       <div className="text-right">
         <span className="font-black text-lg text-primary dark:text-xl dark:font-bold">{parts.value}</span>
         <span className="ml-1 text-xs font-bold uppercase tracking-widest text-on-surface-variant dark:text-[10px]">
@@ -106,8 +113,8 @@ function ResultadoCorteRow({
 
 export function AsadoCalculator() {
   const shouldReduceMotion = useReducedMotion()
-  const prevStepRef = useRef(0)
   const [currentStep, setCurrentStep] = useState(0)
+  const [transitionDirection, setTransitionDirection] = useState(1)
   const [people, setPeople] = useState<Record<Persona, number>>({
     hombres: 0,
     mujeres: 0,
@@ -121,28 +128,32 @@ export function AsadoCalculator() {
 
   useEffect(() => {
     if (currentStep !== 3) {
-      setCountUpReady(false)
-      return
+      const resetId = window.setTimeout(() => setCountUpReady(false), 0)
+      return () => clearTimeout(resetId)
     }
     if (shouldReduceMotion) {
-      setCountUpReady(true)
-      return
+      const readyId = window.setTimeout(() => setCountUpReady(true), 0)
+      return () => clearTimeout(readyId)
     }
     const id = window.setTimeout(() => setCountUpReady(true), 100)
     return () => clearTimeout(id)
   }, [currentStep, shouldReduceMotion])
 
   const resultados = useMemo(() => {
-    const resultado = calcularResultadoAsado(people, selectedCuts)
+    const resultado = calcularResultadoAsado(people, selectedCuts, servingStyle)
 
     return {
-      totalGramos: resultado.totalGramos,
+      totalBaseGramos: resultado.totalBaseGramos,
+      totalAjustadoGramos: resultado.totalAjustadoGramos,
+      totalCompraGramos: resultado.totalCompraGramos,
+      factorEstilo: resultado.factorEstilo,
+      llevaCarneConHueso: resultado.llevaCarneConHueso,
       cortes: resultado.cortes.map((item) => ({
         ...item,
         label: corteConfig[item.corte].label,
       })),
     }
-  }, [people, selectedCuts])
+  }, [people, selectedCuts, servingStyle])
 
   const sugerencias = useMemo(
     () => getSugerencias(selectedCuts, servingStyle),
@@ -150,19 +161,26 @@ export function AsadoCalculator() {
   )
 
   const prefillHref = useMemo(() => {
+    const factorEstiloLabel = resultados.factorEstilo === 1 ? 'sin ajuste extra' : `factor ${resultados.factorEstilo.toFixed(2)}`
+    const detalleCortes = resultados.cortes
+      .map((item) => `${item.label}: ${toKg(item.gramosCompra)}`)
+      .join(', ')
+
     const params = new URLSearchParams({
       asistentesCount: String(totalPersonas),
       notas: [
         'Calculado desde la herramienta de compra.',
         `${people.hombres} hombres, ${people.mujeres} mujeres y ${people.ninos} niños.`,
         `Cortes: ${selectedCuts.map((corte) => corteConfig[corte].label).join(', ') || 'sin definir'}.`,
-        `Formato: ${estiloConfig[servingStyle].label}.`,
-        `Compra estimada: ${toKg(resultados.totalGramos)}.`,
+        `Formato: ${estiloConfig[servingStyle].label} (${factorEstiloLabel}).`,
+        `Base estimada: ${toKg(resultados.totalBaseGramos)}; ajustado: ${toKg(resultados.totalAjustadoGramos)}.`,
+        `Compra recomendada: ${toKg(resultados.totalCompraGramos)}${detalleCortes ? ` (${detalleCortes})` : ''}.`,
+        resultados.llevaCarneConHueso ? 'Se sumó margen extra para carne con hueso por rendimiento real.' : '',
       ].join(' '),
     })
 
     return `/nuevo?${params.toString()}`
-  }, [people.hombres, people.mujeres, people.ninos, resultados.totalGramos, selectedCuts, servingStyle, totalPersonas])
+  }, [people.hombres, people.mujeres, people.ninos, resultados.cortes, resultados.factorEstilo, resultados.llevaCarneConHueso, resultados.totalAjustadoGramos, resultados.totalBaseGramos, resultados.totalCompraGramos, selectedCuts, servingStyle, totalPersonas])
 
   const canGoNext =
     (currentStep === 0 && totalPersonas > 0) ||
@@ -176,13 +194,9 @@ export function AsadoCalculator() {
     }))
   }
 
+  const resumenPersonas = `${people.hombres} ${people.hombres === 1 ? 'hombre' : 'hombres'}, ${people.mujeres} ${people.mujeres === 1 ? 'mujer' : 'mujeres'} y ${people.ninos} ${people.ninos === 1 ? 'niño' : 'niños'}`
+
   const punto = puntoCoccion[servingStyle]
-
-  const direction = currentStep > prevStepRef.current ? 1 : currentStep < prevStepRef.current ? -1 : 1
-
-  useLayoutEffect(() => {
-    prevStepRef.current = currentStep
-  }, [currentStep])
 
   const stepTransition = shouldReduceMotion
     ? { duration: 0 }
@@ -192,13 +206,13 @@ export function AsadoCalculator() {
     () => ({
       enter: shouldReduceMotion
         ? { opacity: 1, x: 0 }
-        : { opacity: 0, x: direction > 0 ? 40 : -40 },
+        : { opacity: 0, x: transitionDirection > 0 ? 40 : -40 },
       center: { opacity: 1, x: 0 },
       exit: shouldReduceMotion
         ? { opacity: 1, x: 0 }
-        : { opacity: 0, x: direction > 0 ? -40 : 40 },
+        : { opacity: 0, x: transitionDirection > 0 ? -40 : 40 },
     }),
-    [direction, shouldReduceMotion]
+    [shouldReduceMotion, transitionDirection]
   )
 
   return (
@@ -334,28 +348,33 @@ export function AsadoCalculator() {
               )}
 
               {currentStep === 1 && (
-                <ToggleGroup
-                  type="multiple"
-                  value={selectedCuts}
-                  onValueChange={(value) => setSelectedCuts(value as Corte[])}
-                  className="grid w-full gap-3"
-                >
-                  {(Object.keys(corteConfig) as Corte[]).map((corte) => {
-                    const Icon = corteConfig[corte].icon
+                <div className="space-y-3">
+                  <ToggleGroup
+                    type="multiple"
+                    value={selectedCuts}
+                    onValueChange={(value) => setSelectedCuts((current) => normalizarSeleccionCortes(current, value))}
+                    className="grid w-full gap-3"
+                  >
+                    {(Object.keys(corteConfig) as Corte[]).map((corte) => {
+                      const Icon = corteConfig[corte].icon
 
-                    return (
-                      <ToggleGroupItem
-                        key={corte}
-                        value={corte}
-                        variant="outline"
-                        className="h-auto min-h-[56px] w-full min-w-0 shrink justify-start gap-3 whitespace-normal rounded-xl border border-outline-variant/30 bg-surface-container-low px-4 py-4 text-left data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary dark:border-outline-variant/10 dark:bg-surface-container dark:data-[state=on]:bg-primary/15"
-                      >
-                        <Icon className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
-                        <span className="min-w-0 break-words font-bold text-on-surface dark:font-semibold">{corteConfig[corte].label}</span>
-                      </ToggleGroupItem>
-                    )
-                  })}
-                </ToggleGroup>
+                      return (
+                        <ToggleGroupItem
+                          key={corte}
+                          value={corte}
+                          variant="outline"
+                          className="h-auto min-h-[56px] w-full min-w-0 shrink justify-start gap-3 whitespace-normal rounded-xl border border-outline-variant/30 bg-surface-container-low px-4 py-4 text-left data-[state=on]:border-primary data-[state=on]:bg-primary/10 data-[state=on]:text-primary dark:border-outline-variant/10 dark:bg-surface-container dark:data-[state=on]:bg-primary/15"
+                        >
+                          <Icon className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                          <span className="min-w-0 break-words font-bold text-on-surface dark:font-semibold">{corteConfig[corte].label}</span>
+                        </ToggleGroupItem>
+                      )
+                    })}
+                  </ToggleGroup>
+                  <p className="text-xs leading-relaxed text-on-surface-variant">
+                    Mixto es exclusivo: si lo elegís, reemplaza cualquier otra combinación.
+                  </p>
+                </div>
               )}
 
               {currentStep === 2 && (
@@ -409,6 +428,21 @@ export function AsadoCalculator() {
             </div>
 
             <div className="space-y-3 dark:space-y-3">
+              <div className="rounded-xl bg-surface-container-low p-4 dark:border dark:border-outline-variant/5 dark:bg-surface-container">
+                <div className="flex items-end justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Compra total recomendada</p>
+                    <p className="mt-1 text-sm leading-relaxed text-on-surface-variant">Lo que te conviene comprar para este asado.</p>
+                  </div>
+                  <div className="text-right">
+                    <span className="font-headline text-3xl font-black tracking-tight text-primary">
+                      {formatKgValue(resultados.totalCompraGramos)}
+                    </span>
+                    <span className="ml-1 text-xs font-bold uppercase tracking-widest text-on-surface-variant">kg</span>
+                  </div>
+                </div>
+              </div>
+
               {resultados.cortes.map((item) => {
                 const Icon = corteConfig[item.corte].icon
                 return (
@@ -420,6 +454,10 @@ export function AsadoCalculator() {
                   />
                 )
               })}
+            </div>
+
+            <div className="rounded-xl bg-surface-container-low p-4 text-sm leading-relaxed text-on-surface-variant dark:border dark:border-outline-variant/5 dark:bg-surface-container">
+              <p>Compra pensada para {resumenPersonas}, en formato {estiloConfig[servingStyle].label.toLowerCase()}.</p>
             </div>
 
             <div className="border-t border-outline-variant/15 pt-4 dark:border-outline-variant/20">
@@ -441,40 +479,47 @@ export function AsadoCalculator() {
           </section>
 
           {sugerencias.length > 0 && (
-            <section className="flex flex-col gap-4">
-              <h3 className="flex items-center gap-2 font-headline text-lg font-extrabold text-on-surface">
+            <section className="flex flex-col gap-3.5">
+              <div className="flex items-center gap-2 font-headline text-lg font-extrabold text-on-surface">
                 <Star className="h-5 w-5 fill-primary/90 text-primary" aria-hidden />
-                Te sugerimos
-              </h3>
+                <h3>Te sugerimos</h3>
+              </div>
               <p className="text-sm leading-relaxed text-on-surface-variant">{contextoSugerencias[servingStyle]}</p>
-              <div className="grid grid-cols-2 gap-3">
-                {sugerencias.slice(0, 2).map((sugerencia, index) => (
-                  <div
-                    key={sugerencia}
-                    className="flex flex-col gap-3 rounded-xl bg-surface-container p-4 dark:border dark:border-outline-variant/5"
-                  >
-                    <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-surface-container-high">
-                      {index === 0 ? (
-                        <Flame className="h-10 w-10 text-on-surface-variant" />
-                      ) : (
-                        <Beef className="h-10 w-10 text-on-surface-variant" />
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
+                {sugerencias.map((sugerencia, index) => {
+                  const Icon = index === 0 ? Flame : index === 1 ? Beef : Drumstick
+                  const isLastOddCard = sugerencias.length % 2 === 1 && index === sugerencias.length - 1
+
+                  return (
+                    <div
+                      key={sugerencia}
+                      className={cn(
+                        'group flex min-h-[104px] flex-col items-center justify-between rounded-xl bg-surface-container px-3 py-3 text-center shadow-[0_4px_14px_rgba(162,56,0,0.05)] transition-transform duration-200 hover:-translate-y-0.5 dark:border dark:border-outline-variant/5',
+                        isLastOddCard && 'col-span-2 mx-auto w-full max-w-[calc(50%-0.3125rem)] sm:col-span-1 sm:max-w-none'
                       )}
+                    >
+                      <div className="flex w-full flex-col items-center gap-2">
+                        <span
+                          className={cn(
+                            'inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em]',
+                            index === 0
+                              ? 'bg-tertiary-container text-on-tertiary-container'
+                              : index === 1
+                                ? 'bg-secondary-container text-on-secondary-container'
+                                : 'bg-primary/10 text-primary'
+                          )}
+                        >
+                          {index === 0 ? 'Infaltable' : index === 1 ? 'Muy buena' : 'Para sumar'}
+                        </span>
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-container-high text-on-surface-variant transition-colors group-hover:bg-primary/10 group-hover:text-primary">
+                          <Icon className="h-[18px] w-[18px]" aria-hidden />
+                        </div>
+                      </div>
+
+                      <p className="mt-3 text-sm font-bold leading-snug text-on-surface sm:text-[15px]">{sugerencia}</p>
                     </div>
-                    <div>
-                      <span
-                        className={cn(
-                          'mb-1 inline-block rounded-md px-2 py-0.5 text-[10px] font-bold uppercase',
-                          index === 0
-                            ? 'bg-tertiary-container text-on-tertiary-container'
-                            : 'bg-secondary-container text-on-secondary-container'
-                        )}
-                      >
-                        {index === 0 ? 'Especial' : 'Entrada'}
-                      </span>
-                      <p className="text-sm font-bold leading-tight text-on-surface">{sugerencia}</p>
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             </section>
           )}
@@ -494,7 +539,10 @@ export function AsadoCalculator() {
               type="button"
               variant="ghost"
               className="h-14 w-full rounded-xl font-bold text-primary transition-all hover:bg-surface-container active:scale-[0.97] dark:border dark:border-outline-variant/20 dark:bg-surface-container-low dark:font-bold dark:text-on-surface-variant dark:hover:bg-surface-container dark:rounded-2xl"
-              onClick={() => setCurrentStep(2)}
+              onClick={() => {
+                setTransitionDirection(-1)
+                setCurrentStep(2)
+              }}
             >
               <ArrowLeft className="mr-2 h-5 w-5" />
               Anterior
@@ -510,7 +558,10 @@ export function AsadoCalculator() {
             type="button"
             variant="outline"
             className="h-14 flex-1 rounded-xl border-outline-variant/30 font-bold text-on-surface-variant dark:border-outline-variant/20 dark:bg-surface-container-low dark:text-on-surface-variant"
-            onClick={() => setCurrentStep((step) => Math.max(0, step - 1))}
+            onClick={() => {
+              setTransitionDirection(-1)
+              setCurrentStep((step) => Math.max(0, step - 1))
+            }}
             disabled={currentStep === 0}
           >
             <ArrowLeft className="mr-2 h-4 w-4" />
@@ -520,7 +571,10 @@ export function AsadoCalculator() {
             type="button"
             disabled={currentStep === steps.length - 1 || !canGoNext}
             className="h-14 flex-1 rounded-xl bg-ember-gradient font-headline font-bold text-on-primary shadow-lg shadow-primary/20 hover:opacity-95 dark:rounded-2xl"
-            onClick={() => setCurrentStep((step) => Math.min(steps.length - 1, step + 1))}
+            onClick={() => {
+              setTransitionDirection(1)
+              setCurrentStep((step) => Math.min(steps.length - 1, step + 1))
+            }}
           >
             Siguiente
             <ChevronRight className="ml-2 h-4 w-4" />

@@ -17,12 +17,13 @@ export function useCountUp(
 
   useEffect(() => {
     if (!enabled) {
-      setValue(0)
-      return
+      const resetId = requestAnimationFrame(() => setValue(0))
+      return () => cancelAnimationFrame(resetId)
     }
+
     if (shouldReduceMotion) {
-      setValue(target)
-      return
+      const completeId = requestAnimationFrame(() => setValue(target))
+      return () => cancelAnimationFrame(completeId)
     }
 
     let start: number | null = null
