@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { AsadosList } from '@/components/asados-list'
 import { HomeStatsCard } from '@/components/home-stats-card'
 import { NewAsadoFab } from '@/components/new-asado-fab'
+import { OnboardingChecklist } from '@/components/onboarding-checklist'
 import { PageShell } from '@/components/page-shell'
 import { getAsados } from '@/lib/asados-repository'
 import { getCurrentUser } from '@/lib/auth/server'
@@ -30,6 +31,8 @@ export default async function HomePage() {
       </section>
 
       <HomeStatsCard initialStats={stats} />
+
+      <OnboardingChecklist asados={asados} />
 
       <section id="lista-asados" className="scroll-mt-28">
         <div className="mb-6 flex items-end justify-between px-1">

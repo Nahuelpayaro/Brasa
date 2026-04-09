@@ -37,12 +37,20 @@ import {
   Save,
   StickyNote,
   Trash2,
+  Users,
   X,
   Link2,
   Copy,
 } from 'lucide-react'
 import { getAsadoById, deleteAsado, updateAsado, getNombresAsistentes, getLugaresAsados } from '@/lib/asados-store'
 import { AutocompleteInput } from '@/components/autocomplete-input'
+import { OnboardingInlineHint } from '@/components/onboarding-inline-hint'
+import {
+  useOnboardingActionCompleted,
+  useOnboardingActions,
+  useOnboardingHintDismissed,
+  useOnboardingIsReady,
+} from '@/components/onboarding-provider'
 import type { Asado, AsadoDetail } from '@/lib/types'
 import { DivisoraGastos } from '@/components/divisora-gastos'
 import { AsadoMembersPanel } from '@/components/asado-members-panel'
@@ -138,6 +146,13 @@ export function AsadoDetailPage({
 }: AsadoDetailPageProps) {
   const router = useRouter()
   const { session } = useAuthSession()
+  const onboardingReady = useOnboardingIsReady()
+  const sharedInviteCompleted = useOnboardingActionCompleted('sharedInvite')
+  const attendeesHintDismissed = useOnboardingHintDismissed('detail-attendees')
+  const splitterHintDismissed = useOnboardingHintDismissed('detail-splitter')
+  const inviteHintDismissed = useOnboardingHintDismissed('detail-invite')
+  const photosHintDismissed = useOnboardingHintDismissed('detail-photos')
+  const { dismissHint, markAction, openHelpCenter } = useOnboardingActions()
   const [asado, setAsado] = useState<AsadoDetail | null>(initialAsado)
   const [access, setAccess] = useState<{
     role: 'owner' | 'participant' | 'guest_participant' | 'none'
@@ -219,6 +234,13 @@ export function AsadoDetailPage({
   const participantItems = buildParticipantItems(asado)
 
   const isOwner = !!session?.user?.id && session.user.id === asado?.ownerId
+  const hasEnoughAttendees = (asado?.asistentes.length ?? 0) > 1
+  const hasPhotos = photoItems.length > 0
+  const hasExpenses = Boolean(asado?.gastos?.length || asado?.linkedDivision?.participantes.length)
+  const showAttendeesHint = onboardingReady && !hasEnoughAttendees && !attendeesHintDismissed
+  const showSplitterHint = onboardingReady && hasEnoughAttendees && !hasExpenses && !splitterHintDismissed
+  const showInviteHint = onboardingReady && isOwner && !sharedInviteCompleted && !inviteHintDismissed
+  const showPhotosHint = onboardingReady && !hasPhotos && !photosHintDismissed
 
   const openLightbox = (index: number) => {
     isLightboxClosingRef.current = false
@@ -521,13 +543,14 @@ export function AsadoDetailPage({
       }
 
       await navigator.clipboard.writeText(inviteUrl)
+      markAction('sharedInvite')
       toast.success('Link de invitación copiado')
     } catch (error) {
       toast.error(getErrorMessage(error, 'No pudimos copiar la invitación'))
     } finally {
       setIsPreparingInvite(false)
     }
-  }, [asado, groupInviteUrl])
+  }, [asado, groupInviteUrl, markAction])
 
   if (isLoading) {
     return (
@@ -693,6 +716,17 @@ export function AsadoDetailPage({
               </div>
             </section>
 
+            {showPhotosHint ? (
+              <OnboardingInlineHint
+                title="Guardá el recuerdo del asado"
+                description="Cuando subís una foto, este asado deja de ser sólo números y pasa a tener memoria del grupo."
+                icon={Camera}
+                ctaLabel="Ver guía"
+                onCta={openHelpCenter}
+                onDismiss={() => dismissHint('detail-photos')}
+              />
+            ) : null}
+
             <section className="grid grid-cols-2 gap-4">
               <div className="flex flex-col justify-between rounded-2xl bg-surface-container-lowest p-5 shadow-[0_4px_12px_rgba(0,0,0,0.03)] dark:glass-card dark:rounded-3xl dark:shadow-none">
                 <div>
@@ -728,6 +762,16 @@ export function AsadoDetailPage({
                   {asado.asistentes.length} {asado.asistentes.length === 1 ? 'persona' : 'personas'}
                 </span>
               </div>
+              {showAttendeesHint ? (
+                <OnboardingInlineHint
+                  title="Sumá asistentes primero"
+                  description="Antes de repartir gastos o mandar un link, dejá quiénes forman parte del asado para que todo cierre mejor."
+                  icon={Users}
+                  ctaLabel={isOwner ? 'Editar asado' : 'Ver guía'}
+                  onCta={isOwner ? enterEditMode : openHelpCenter}
+                  onDismiss={() => dismissHint('detail-attendees')}
+                />
+              ) : null}
               <div className="space-y-3 dark:space-y-2">
                 {participantItems.map((participant, idx) => {
                   const nombre = participant.nombre
@@ -791,24 +835,37 @@ export function AsadoDetailPage({
             )}
 
             {isOwner && (
-              <section className="rounded-2xl border border-outline-variant/15 bg-surface-container-low p-5 dark:border-white/10 dark:bg-white/5">
-                <div className="mb-3 flex items-center gap-2">
-                  <Link2 className="h-4 w-4 text-primary" />
-                  <h3 className="font-headline text-base font-bold text-on-surface">Invitación grupal</h3>
+              <section className="space-y-3">
+                {showInviteHint ? (
+                  <OnboardingInlineHint
+                    title="Invitá gente con un link"
+                    description="Con un solo toque copiás la invitación del asado para pasarla por WhatsApp y ordenar quién entra."
+                    icon={Link2}
+                    ctaLabel="Entendido"
+                    onCta={() => dismissHint('detail-invite')}
+                    onDismiss={() => dismissHint('detail-invite')}
+                  />
+                ) : null}
+
+                <div className="rounded-2xl border border-outline-variant/15 bg-surface-container-low p-5 dark:border-white/10 dark:bg-white/5">
+                  <div className="mb-3 flex items-center gap-2">
+                    <Link2 className="h-4 w-4 text-primary" />
+                    <h3 className="font-headline text-base font-bold text-on-surface">Invitación grupal</h3>
+                  </div>
+                  <p className="mb-4 text-xs leading-relaxed text-on-surface-variant">
+                    Copiá un link único para compartir este asado por WhatsApp. Cada invitado va a elegir quién es al entrar.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleCopyGroupInvite}
+                    disabled={isPreparingInvite}
+                    className="h-11 w-full justify-center gap-2 rounded-xl"
+                  >
+                    {isPreparingInvite ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="h-4 w-4" />}
+                    {isPreparingInvite ? 'Preparando invitación...' : 'Copiar link de invitación'}
+                  </Button>
                 </div>
-                <p className="mb-4 text-xs leading-relaxed text-on-surface-variant">
-                  Copiá un link único para compartir este asado por WhatsApp. Cada invitado va a elegir quién es al entrar.
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleCopyGroupInvite}
-                  disabled={isPreparingInvite}
-                  className="h-11 w-full justify-center gap-2 rounded-xl"
-                >
-                  {isPreparingInvite ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="h-4 w-4" />}
-                  {isPreparingInvite ? 'Preparando invitación...' : 'Copiar link de invitación'}
-                </Button>
               </section>
             )}
 
@@ -836,6 +893,17 @@ export function AsadoDetailPage({
                 </label>
               </section>
             )}
+
+            {showSplitterHint ? (
+              <OnboardingInlineHint
+                title="La divisora va por separado"
+                description="El costo base del asado alimenta tus estadísticas. La divisora sirve para repartir quién puso qué en la juntada."
+                icon={DollarSign}
+                ctaLabel="Entendido"
+                onCta={() => dismissHint('detail-splitter')}
+                onDismiss={() => dismissHint('detail-splitter')}
+              />
+            ) : null}
 
             {asado.asistentes.length > 1 && (
               <DivisoraGastos

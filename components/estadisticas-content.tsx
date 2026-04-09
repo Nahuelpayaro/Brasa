@@ -7,6 +7,7 @@ import { EstadisticasMesChart } from '@/components/estadisticas-mes-chart'
 import { EstadisticasRanking } from '@/components/estadisticas-ranking'
 import { EstadisticasSummaryMetrics } from '@/components/estadisticas-summary-metrics'
 import { Button } from '@/components/ui/button'
+import { useOnboardingActions } from '@/components/onboarding-provider'
 import { getEstadisticas } from '@/lib/estadisticas-service'
 import { getAsados } from '@/lib/asados-store'
 import type { Asado, EstadisticasData } from '@/lib/types'
@@ -90,6 +91,11 @@ export function EstadisticasContent({
   const [asados, setAsados] = useState<Asado[]>(initialAsados ?? [])
   const [loading, setLoading] = useState(!initialStats)
   const [error, setError] = useState<string | null>(null)
+  const { markAction } = useOnboardingActions()
+
+  useEffect(() => {
+    markAction('viewedStats')
+  }, [markAction])
 
   useEffect(() => {
     if (initialStats && initialAsados) return

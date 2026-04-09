@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import { Manrope, Plus_Jakarta_Sans } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import { Toaster } from 'sonner'
+import { OnboardingProvider } from '@/components/onboarding-provider'
 import { ThemeProvider } from '@/components/theme-provider'
 import './globals.css'
 
@@ -51,17 +52,19 @@ export default function RootLayout({
     <html lang="es" suppressHydrationWarning>
       <body className={`${plusJakartaSans.variable} ${manrope.variable} font-sans antialiased`}>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-          {children}
-          <Toaster
-            richColors
-            toastOptions={{
-              classNames: {
-                toast:
-                  'border border-border/60 bg-card text-card-foreground shadow-[0_24px_80px_rgba(162,56,0,0.12)] dark:shadow-[0_24px_80px_rgba(0,0,0,0.45)]',
-              },
-            }}
-          />
-          <Analytics />
+          <OnboardingProvider>
+            {children}
+            <Toaster
+              richColors
+              toastOptions={{
+                classNames: {
+                  toast:
+                    'border border-border/60 bg-card text-card-foreground shadow-[0_24px_80px_rgba(162,56,0,0.12)] dark:shadow-[0_24px_80px_rgba(0,0,0,0.45)]',
+                },
+              }}
+            />
+            <Analytics />
+          </OnboardingProvider>
         </ThemeProvider>
       </body>
     </html>

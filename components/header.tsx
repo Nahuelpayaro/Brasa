@@ -4,9 +4,10 @@ import { Suspense, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useScroll, useTransform, motion, useReducedMotion } from 'framer-motion'
-import { Flame, LogOut, Settings2, User } from 'lucide-react'
+import { Flame, HelpCircle, LogOut, Settings2, User } from 'lucide-react'
 
 import { ProfileSheet } from '@/components/profile-sheet'
+import { useOnboardingActions } from '@/components/onboarding-provider'
 import { useAuthSession, signOut } from '@/lib/auth/hooks'
 import { ThemeToggle } from '@/components/theme-toggle'
 import {
@@ -25,6 +26,7 @@ function HeaderContent() {
   const shouldReduceMotion = useReducedMotion()
   const { scrollY } = useScroll()
   const { session, isAuthenticated, refetch } = useAuthSession()
+  const { openHelpCenter } = useOnboardingActions()
   const [isProfileOpen, setIsProfileOpen] = useState(false)
   const [profilePreview, setProfilePreview] = useState<ProfileUpdatedEventDetail | null>(null)
 
@@ -117,6 +119,16 @@ function HeaderContent() {
                     {userUsername ? <p className="truncate text-xs text-muted-foreground">@{userUsername}</p> : null}
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onSelect={(event) => {
+                      event.preventDefault()
+                      openHelpCenter()
+                    }}
+                    className="cursor-pointer"
+                  >
+                    <HelpCircle className="mr-2 h-4 w-4" aria-hidden />
+                    Ver guía rápida
+                  </DropdownMenuItem>
                   <DropdownMenuItem
                     onSelect={(event) => {
                       event.preventDefault()
