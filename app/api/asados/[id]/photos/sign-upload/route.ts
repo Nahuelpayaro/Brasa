@@ -16,8 +16,9 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
         apiKey: signedUpload.apiKey,
         timestamp: signedUpload.timestamp,
         folder: signedUpload.folder,
+        allowedFormats: signedUpload.allowedFormats,
         signature: signedUpload.signature,
-        uploadUrl: `https://api.cloudinary.com/v1_1/${signedUpload.cloudName}/auto/upload`,
+        uploadUrl: signedUpload.uploadUrl,
       },
       access: {
         role: uploadAccess.context.role,
@@ -37,6 +38,6 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       return NextResponse.json({ error: message }, { status: 403 })
     }
 
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: 'Error al firmar upload de foto' }, { status: 500 })
   }
 }

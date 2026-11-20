@@ -3,13 +3,14 @@ import { z } from 'zod'
 
 import { requireAsadoAccess, requireAsadoPhotoUploadAccess } from '@/lib/asado-access'
 import { listAsadoPhotos, registerAsadoPhoto } from '@/lib/asado-photos-repository'
+import { isTrustedAsadoPhoto } from '@/lib/cloudinary'
 import { getErrorMessage } from '@/lib/utils'
 
 const registerPhotoSchema = z.object({
   publicId: z.string().trim().min(1).max(255),
   secureUrl: z.string().url(),
   assetId: z.string().trim().max(255).nullable().optional(),
-  resourceType: z.string().trim().min(1).max(50).optional(),
+  resourceType: z.literal('image').optional(),
   format: z.string().trim().max(20).nullable().optional(),
   width: z.number().int().positive().nullable().optional(),
   height: z.number().int().positive().nullable().optional(),
@@ -74,7 +75,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     const { id } = await params
     const payload = registerPhotoSchema.parse(await request.json())
+
     const uploadAccess = await requireAsadoPhotoUploadAccess(id)
+
+    if (!isTrustedAsadoPhoto({ asadoId: id, publicId: payload.publicId, secureUrl: payload.secureUrl })) {
+      return NextResponse.json({ error: 'La foto no corresponde a este asado' }, { status: 400 })
+    }
 
     const photo = await registerAsadoPhoto({
       asadoId: id,
@@ -122,5 +128,5 @@ function handlePhotoRouteError(error: unknown, fallback: string) {
     return NextResponse.json({ error: message }, { status: 403 })
   }
 
-  return NextResponse.json({ error: message }, { status: 500 })
+  return NextResponse.json({ error: fallback }, { status: 500 })
 }
