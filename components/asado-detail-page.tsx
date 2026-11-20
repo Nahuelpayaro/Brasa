@@ -435,7 +435,7 @@ export function AsadoDetailPage({
       })
 
       if (!validacion.success) {
-        toast.error(validacion.error.errors[0]?.message ?? 'Revisá los datos antes de guardar')
+        toast.error(validacion.error.issues[0]?.message ?? 'Revisá los datos antes de guardar')
         setIsSaving(false)
         return
       }
