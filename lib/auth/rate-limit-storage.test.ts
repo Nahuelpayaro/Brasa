@@ -1,53 +1,37 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  AUTH_RATE_LIMIT_RULES,
-  createPrismaRateLimitStorage,
-  isAuthRateLimitEnabled,
-  type RateLimitDbClient,
-} from '@/lib/auth/rate-limit-storage'
+import { AUTH_RATE_LIMIT_RULES, decideRateLimit, isAuthRateLimitEnabled } from '@/lib/auth/rate-limit-storage'
 
-type Row = { id: string; key: string; count: number; lastRequest: bigint }
+const rule = { window: 60, max: 5 }
+const START = 1_763_726_400_000
 
-function fakeDb() {
-  const rows: Row[] = []
-  const findRow = (key: string) => rows.find((entry) => entry['key'] === key)
-  const rateLimit = {
-    async findUnique({ where }: { where: { key: string } }) {
-      const row = findRow(where['key'])
-      return row ? { ...row } : null
-    },
-    async upsert({ where, create, update }: { where: { key: string }; create: Row; update: Omit<Row, 'id' | 'key'> }) {
-      const row = findRow(where['key'])
-      if (row) {
-        Object.assign(row, update)
-        return { ...row }
-      }
-      rows.push({ ...create })
-      return { ...create }
-    },
-  }
-  return { rows, db: { rateLimit } as unknown as RateLimitDbClient }
-}
-
-describe('Prisma rate limit storage', () => {
-  it('returns null for an unknown key', async () => {
-    const { db } = fakeDb()
-
-    expect(await createPrismaRateLimitStorage(db).get('1.2.3.4/sign-in/email')).toBeNull()
+describe('decideRateLimit', () => {
+  it('opens a window on the first request', () => {
+    expect(decideRateLimit(null, rule, START)).toEqual({ allowed: true, retryAfter: null, next: { count: 1, windowStart: START } })
   })
 
-  it('creates the record, then updates the same row, keeping lastRequest as a number', async () => {
-    const { db, rows } = fakeDb()
-    const storage = createPrismaRateLimitStorage(db)
-    const limitKey = '1.2.3.4/sign-in/email'
+  it('counts requests inside the window up to the maximum', () => {
+    let state = decideRateLimit(null, rule, START).next
+    for (let i = 2; i <= 5; i++) {
+      const decision = decideRateLimit(state, rule, START + i * 1000)
+      expect(decision.allowed).toBe(true)
+      expect(decision.next).toEqual({ count: i, windowStart: START })
+      state = decision.next
+    }
+  })
 
-    await storage.set(limitKey, { key: limitKey, count: 1, lastRequest: 1_763_726_400_000 })
-    await storage.set(limitKey, { key: limitKey, count: 2, lastRequest: 1_763_726_401_000 })
+  it('denies past the maximum with the seconds left, without extending the window', () => {
+    const decision = decideRateLimit({ count: 5, windowStart: START }, rule, START + 20_500)
 
-    expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ key: limitKey, count: 2, lastRequest: BigInt(1_763_726_401_000) })
-    expect(await storage.get(limitKey)).toEqual({ key: limitKey, count: 2, lastRequest: 1_763_726_401_000 })
+    expect(decision).toEqual({ allowed: false, retryAfter: 40, next: { count: 5, windowStart: START } })
+  })
+
+  it('starts a new window once the previous one elapsed', () => {
+    expect(decideRateLimit({ count: 5, windowStart: START }, rule, START + 60_000)).toEqual({
+      allowed: true,
+      retryAfter: null,
+      next: { count: 1, windowStart: START + 60_000 },
+    })
   })
 })
 
