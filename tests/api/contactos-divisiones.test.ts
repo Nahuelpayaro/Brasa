@@ -108,6 +108,12 @@ describe('POST /api/divisiones', () => {
     expect(mocks.saveDivision).not.toHaveBeenCalled()
   })
 
+  it('lets a linked participant link a division to the asado', async () => {
+    actAs('participant')
+    expect((await post({ ...divisionPayload, asadoId: ASADO_ID })).status).toBe(200)
+    expect(mocks.saveDivision).toHaveBeenCalledTimes(1)
+  })
+
   it('lets the owner link a division to their asado', async () => {
     actAs('owner')
     expect((await post({ ...divisionPayload, asadoId: ASADO_ID })).status).toBe(200)

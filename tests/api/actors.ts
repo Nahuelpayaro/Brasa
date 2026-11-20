@@ -5,11 +5,13 @@ export const OTHER_ASADO_ID = '9b1d4b4e-5f1a-4f0e-9c55-7d1c1a2f0b11'
 
 export const owner = { id: 'user-owner', email: 'owner@test.local', name: 'Owner', image: null }
 export const stranger = { id: 'user-stranger', email: 'stranger@test.local', name: 'Stranger', image: null }
+export const member = { id: 'user-member', email: 'member@test.local', name: 'Member', image: null }
 
-export type Actor = 'owner' | 'stranger' | 'anonymous'
+export type Actor = 'owner' | 'participant' | 'stranger' | 'anonymous'
 
 export function userFor(actor: Actor) {
   if (actor === 'owner') return owner
+  if (actor === 'participant') return member
   if (actor === 'stranger') return stranger
   return null
 }
@@ -25,7 +27,8 @@ export function accessFor(
   actor: Actor | 'guest',
   asadoId = ASADO_ID,
 ): AsadoAccessContext {
-  const role: AsadoAccessRole = actor === 'owner' ? 'owner' : actor === 'guest' ? 'guest_participant' : 'none'
+  const role: AsadoAccessRole =
+    actor === 'owner' ? 'owner' : actor === 'participant' ? 'participant' : actor === 'guest' ? 'guest_participant' : 'none'
   const canView = role !== 'none'
 
   return {
@@ -36,8 +39,13 @@ export function accessFor(
       fecha: '2026-11-20T00:00:00.000Z',
       ownerUserId: owner.id,
     },
-    authUser: actor === 'owner' ? owner : actor === 'stranger' ? stranger : null,
-    participant: actor === 'guest' ? { id: 'participant-guest', nombre: 'Invitado', userId: null, source: 'guest_claim' } : null,
+    authUser: actor === 'guest' ? null : userFor(actor),
+    participant:
+      actor === 'guest'
+        ? { id: 'participant-guest', nombre: 'Invitado', userId: null, source: 'guest_claim' }
+        : actor === 'participant'
+          ? { id: 'participant-member', nombre: 'Member', userId: member.id, source: 'account' }
+          : null,
     guestClaim: actor === 'guest' ? guestClaim : null,
     role,
     canView,

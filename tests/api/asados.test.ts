@@ -137,6 +137,33 @@ describe('GET /api/asados/[id]', () => {
   })
 })
 
+describe('linked participant (not owner)', () => {
+  it('can read the asado', async () => {
+    actAs('participant')
+    const res = await asadoByIdRoute.GET(jsonRequest(`/api/asados/${ASADO_ID}`, 'GET'), routeParams(ASADO_ID))
+    expect(res.status).toBe(200)
+    expect(mocks.getAsadoDetailById).toHaveBeenCalledWith(ASADO_ID, 'user-member')
+  })
+
+  it('cannot update or delete it', async () => {
+    actAs('participant')
+    expect((await asadosRoute.PUT(jsonRequest('/api/asados', 'PUT', asadoPayload))).status).toBe(403)
+    expect((await asadoByIdRoute.DELETE(jsonRequest(`/api/asados/${ASADO_ID}`, 'DELETE'), routeParams(ASADO_ID))).status).toBe(403)
+    expect(mocks.updateAsado).not.toHaveBeenCalled()
+    expect(mocks.deleteAsado).not.toHaveBeenCalled()
+  })
+})
+
+describe('missing asado', () => {
+  it('answers 404 when the access lookup does not find it', async () => {
+    mocks.getCurrentUser.mockResolvedValue(userFor('owner'))
+    mocks.getAsadoAccessContext.mockRejectedValue(new Error('Asado no encontrado en Prisma'))
+    const res = await asadoByIdRoute.GET(jsonRequest(`/api/asados/${ASADO_ID}`, 'GET'), routeParams(ASADO_ID))
+    expect(res.status).toBe(404)
+    expect(mocks.getAsadoDetailById).not.toHaveBeenCalled()
+  })
+})
+
 describe('GET /api/asados/[id]/access', () => {
   const get = () => accessRoute.GET(jsonRequest(`/api/asados/${ASADO_ID}/access`, 'GET'), routeParams(ASADO_ID))
 

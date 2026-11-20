@@ -98,6 +98,12 @@ export function isTrustedAsadoPhoto(input: { asadoId: string; publicId: string; 
   const uploadPrefix = `/${cloudName}/image/upload/`
   if (!url.pathname.startsWith(uploadPrefix)) return false
 
-  const delivered = decodeURIComponent(url.pathname.slice(uploadPrefix.length)).replace(/^v\d+\//, '')
+  let delivered: string
+  try {
+    delivered = decodeURIComponent(url.pathname.slice(uploadPrefix.length)).replace(/^v\d+\//, '')
+  } catch {
+    return false
+  }
+
   return delivered === input.publicId || delivered.startsWith(`${input.publicId}.`)
 }

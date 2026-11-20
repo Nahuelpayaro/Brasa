@@ -51,6 +51,7 @@ describe('isTrustedAsadoPhoto', () => {
     ['a javascript: URL', 'javascript:alert(1)'],
     ['a data: URL', 'data:image/png;base64,AAAA'],
     ['a URL for another public id', secureUrl.replace('abc123', 'zzz999')],
+    ['a malformed percent sequence', secureUrl.replace('abc123', 'abc%E0%A4%A')],
   ])('rejects %s', (_label, url) => {
     expect(isTrustedAsadoPhoto({ asadoId: ASADO_ID, publicId, secureUrl: url })).toBe(false)
   })
