@@ -60,6 +60,22 @@ describe('PUT /api/asados', () => {
     expect(mocks.updateAsado).not.toHaveBeenCalled()
   })
 
+  it('keeps the update error message for the owner', async () => {
+    actAs('owner')
+    mocks.updateAsado.mockRejectedValueOnce(new Error('El asado que intentás actualizar ya no existe'))
+    const res = await put()
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'El asado que intentás actualizar ya no existe' })
+  })
+
+  it('reports invalid payloads with status 400 and the validation message', async () => {
+    actAs('owner')
+    const res = await asadosRoute.PUT(jsonRequest('/api/asados', 'PUT', { ...asadoPayload, lugar: 'X' }))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toContain('lugar')
+    expect(mocks.updateAsado).not.toHaveBeenCalled()
+  })
+
   it('lets the owner update the asado', async () => {
     actAs('owner')
     const res = await put()

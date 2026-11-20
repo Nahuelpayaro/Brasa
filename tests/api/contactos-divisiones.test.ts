@@ -137,6 +137,14 @@ describe('PUT /api/divisiones', () => {
     expect(mocks.updateDivision).not.toHaveBeenCalled()
   })
 
+  it('keeps the repository error message for the caller', async () => {
+    actAs('owner')
+    mocks.updateDivision.mockRejectedValueOnce(new Error('División no encontrada'))
+    const res = await put(divisionPayload)
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'División no encontrada' })
+  })
+
   it('updates the caller own division', async () => {
     actAs('owner')
     expect((await put(divisionPayload)).status).toBe(200)

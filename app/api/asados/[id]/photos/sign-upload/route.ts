@@ -38,6 +38,6 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       return NextResponse.json({ error: message }, { status: 403 })
     }
 
-    return NextResponse.json({ error: 'Error al firmar upload de foto' }, { status: 500 })
+    return NextResponse.json({ error: message }, { status: 500 })
   }
 }

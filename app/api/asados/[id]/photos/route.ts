@@ -128,5 +128,5 @@ function handlePhotoRouteError(error: unknown, fallback: string) {
     return NextResponse.json({ error: message }, { status: 403 })
   }
 
-  return NextResponse.json({ error: fallback }, { status: 500 })
+  return NextResponse.json({ error: message }, { status: 500 })
 }

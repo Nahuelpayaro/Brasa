@@ -38,9 +38,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const message = getErrorMessage(error, 'Error al resolver acceso del asado')
 
     if (message === 'Asado no encontrado en Prisma') {
-      return NextResponse.json({ error: 'Asado no encontrado' }, { status: 404 })
+      return NextResponse.json({ error: message }, { status: 404 })
     }
 
-    return NextResponse.json({ error: 'Error al resolver acceso del asado' }, { status: 500 })
+    return NextResponse.json({ error: message }, { status: 500 })
   }
 }

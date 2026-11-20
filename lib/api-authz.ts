@@ -1,10 +1,10 @@
 import 'server-only'
 
 import { NextResponse } from 'next/server'
-import { ZodError } from 'zod'
 
 import { getAsadoAccessContext, type AsadoAccessContext } from '@/lib/asado-access'
 import { getCurrentUser } from '@/lib/auth/server'
+import { getErrorMessage } from '@/lib/utils'
 
 const ASADO_NOT_FOUND_MESSAGE = 'Asado no encontrado en Prisma'
 
@@ -83,17 +83,13 @@ export async function requireAsadoOwner(asadoId: string): Promise<AsadoAccessCon
 }
 
 /**
- * Maps authorization and validation errors to their status and hides every
- * other error behind a generic message, so database internals never reach clients.
+ * Maps authorization errors to their status. Every other error keeps the
+ * routes' existing contract: its message with the route's fallback status.
  */
 export function apiErrorResponse(error: unknown, fallbackMessage: string, fallbackStatus = 500) {
   if (error instanceof ApiAuthError) {
     return NextResponse.json({ error: error.message }, { status: error.status })
   }
 
-  if (error instanceof ZodError) {
-    return NextResponse.json({ error: 'Datos inválidos' }, { status: 400 })
-  }
-
-  return NextResponse.json({ error: fallbackMessage }, { status: fallbackStatus })
+  return NextResponse.json({ error: getErrorMessage(error, fallbackMessage) }, { status: fallbackStatus })
 }
