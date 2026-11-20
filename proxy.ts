@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth/instance'
 
 const PROTECTED_ROUTES = ['/', '/nuevo', '/asado', '/estadisticas', '/calculadora', '/divisora']
-const AUTH_ROUTES = ['/login', '/registro']
-const PUBLIC_PREFIXES = ['/invitacion']
+const AUTH_ROUTES = ['/login', '/registro', '/recuperar']
+// /restablecer stays reachable with a session: the reset link may be opened while logged in.
+const PUBLIC_PREFIXES = ['/invitacion', '/restablecer']
 const GUEST_PARTICIPANT_COOKIE = 'brasa_guest_participant'
 
 export async function proxy(request: NextRequest) {

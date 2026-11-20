@@ -23,3 +23,12 @@ export async function signInWithEmail(data: { email: string; password: string })
 export async function signUpWithEmail(data: { email: string; password: string; name: string }) {
   return authClient.signUp.email(data)
 }
+
+// Password reset: Better Auth emails a link that lands on `redirectTo?token=...`
+export async function requestPasswordResetEmail(email: string) {
+  return authClient.requestPasswordReset({ email, redirectTo: '/restablecer' })
+}
+
+export async function resetPasswordWithToken(data: { newPassword: string; token: string }) {
+  return authClient.resetPassword(data)
+}

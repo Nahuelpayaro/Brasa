@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useCallback, useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { Flame, Loader2, Users } from 'lucide-react'
 
@@ -21,7 +22,20 @@ type InvitePayload = {
     id: string
     nombre: string
     linkedUser: boolean
+    taken: boolean
   }[]
+  viewer: {
+    loggedIn: boolean
+    isOwner: boolean
+    participantId: string | null
+  }
+}
+
+type ClaimResponse = {
+  claim?: { asado: { id: string } }
+  error?: string
+  code?: 'NOT_FOUND' | 'INACTIVE' | 'INVALID_PARTICIPANT' | 'TAKEN' | 'ALREADY_LINKED'
+  asadoId?: string | null
 }
 
 export default function InvitePage() {
@@ -34,21 +48,29 @@ export default function InvitePage() {
   const [error, setError] = useState<string | null>(null)
   const [claimingId, setClaimingId] = useState<string | null>(null)
 
+  const loadInvite = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/invites/${token}`, { credentials: 'include' })
+      const json = await res.json().catch(() => ({})) as { invite?: InvitePayload; error?: string }
+      if (!res.ok || !json.invite) {
+        throw new Error(res.status === 410 ? 'Este link venció o el organizador lo cambió. Pedile uno nuevo.' : json.error ?? 'No pudimos cargar la invitación')
+      }
+      if (json.invite.viewer.participantId || json.invite.viewer.isOwner) {
+        router.replace(`/asado/${json.invite.asado.id}`)
+        return
+      }
+      setInvite(json.invite)
+    } catch (err: unknown) {
+      setInvite(null)
+      setError(getErrorMessage(err, 'No pudimos cargar la invitación'))
+    } finally {
+      setLoading(false)
+    }
+  }, [router, token])
+
   useEffect(() => {
-    fetch(`/api/invites/${token}`, { credentials: 'include' })
-      .then(async (res) => {
-        const json = await res.json().catch(() => ({})) as { invite?: InvitePayload; error?: string }
-        if (!res.ok || !json.invite) {
-          throw new Error(json.error ?? 'No pudimos cargar la invitación')
-        }
-        setInvite(json.invite)
-        setError(null)
-      })
-      .catch((err: unknown) => {
-        setError(getErrorMessage(err, 'No pudimos cargar la invitación'))
-      })
-      .finally(() => setLoading(false))
-  }, [token])
+    void loadInvite()
+  }, [loadInvite])
 
   async function handleClaim(participantId: string) {
     setClaimingId(participantId)
@@ -61,7 +83,15 @@ export default function InvitePage() {
         body: JSON.stringify({ participantId }),
       })
 
-      const json = await res.json().catch(() => ({})) as { claim?: { asado: { id: string } }; error?: string }
+      const json = await res.json().catch(() => ({})) as ClaimResponse
+      if (json.code === 'ALREADY_LINKED' && json.asadoId) {
+        router.push(`/asado/${json.asadoId}`)
+        return
+      }
+      if (json.code === 'TAKEN') {
+        await loadInvite()
+        throw new Error('Ese lugar ya lo tomó otra persona. Si sos vos, pedile al organizador que lo libere.')
+      }
       if (!res.ok || !json.claim?.asado.id) {
         throw new Error(json.error ?? 'No pudimos confirmar tu participación')
       }
@@ -102,6 +132,17 @@ export default function InvitePage() {
         </div>
         <h1 className="font-headline text-3xl font-extrabold tracking-tight">Te invitaron a un asado</h1>
         <p className="text-sm text-on-surface-variant">Elegí quién sos para entrar al asado compartido.</p>
+        {!invite.viewer.loggedIn ? (
+          <p className="text-sm text-on-surface-variant">
+            ¿Ya tenés cuenta?{' '}
+            <Link
+              href={`/login?redirect=${encodeURIComponent(`/invitacion/${token}`)}`}
+              className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline"
+            >
+              Entrá y elegí tu nombre
+            </Link>
+          </p>
+        ) : null}
       </section>
 
       <section className="rounded-2xl border border-outline-variant/15 bg-surface-container-low p-5">
@@ -124,10 +165,15 @@ export default function InvitePage() {
               variant="outline"
               className="h-12 w-full justify-between rounded-xl"
               onClick={() => handleClaim(participant.id)}
-              disabled={claimingId !== null}
+              disabled={claimingId !== null || participant.taken}
+              aria-disabled={participant.taken}
             >
               <span>{participant.nombre}</span>
-              {claimingId === participant.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {claimingId === participant.id ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : participant.taken ? (
+                <span className="text-xs font-semibold text-on-surface-variant">Ya tomado</span>
+              ) : null}
             </Button>
           ))}
         </div>

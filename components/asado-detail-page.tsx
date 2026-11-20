@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { GuestAccountCta } from '@/components/guest-account-cta'
 import { PageShell } from '@/components/page-shell'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -552,6 +553,32 @@ export function AsadoDetailPage({
     }
   }, [asado, groupInviteUrl, markAction])
 
+  const handleRegenerateGroupInvite = useCallback(async () => {
+    if (!asado) return
+    if (!window.confirm('El link actual va a dejar de funcionar. Los que ya entraron conservan su lugar. ¿Generar uno nuevo?')) return
+
+    setIsPreparingInvite(true)
+    try {
+      const res = await fetch(`/api/asados/${asado.id}/invites/group`, {
+        method: 'DELETE',
+        credentials: 'include',
+      })
+      const json = await res.json() as { invite?: { token: string }; error?: string }
+      if (!res.ok || !json.invite?.token) {
+        throw new Error(json.error ?? 'No pudimos generar el link nuevo')
+      }
+
+      const inviteUrl = `${window.location.origin}/invitacion/${json.invite.token}`
+      setGroupInviteUrl(inviteUrl)
+      await navigator.clipboard.writeText(inviteUrl).catch(() => undefined)
+      toast.success('Link nuevo generado y copiado')
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'No pudimos generar el link nuevo'))
+    } finally {
+      setIsPreparingInvite(false)
+    }
+  }, [asado])
+
   if (isLoading) {
     return (
       <PageShell>
@@ -853,7 +880,7 @@ export function AsadoDetailPage({
                     <h3 className="font-headline text-base font-bold text-on-surface">Invitación grupal</h3>
                   </div>
                   <p className="mb-4 text-xs leading-relaxed text-on-surface-variant">
-                    Copiá un link único para compartir este asado por WhatsApp. Cada invitado va a elegir quién es al entrar.
+                    Copiá un link único para compartir este asado por WhatsApp. Cada invitado va a elegir quién es al entrar. El link vence a los 30 días.
                   </p>
                   <Button
                     type="button"
@@ -865,6 +892,17 @@ export function AsadoDetailPage({
                     {isPreparingInvite ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="h-4 w-4" />}
                     {isPreparingInvite ? 'Preparando invitación...' : 'Copiar link de invitación'}
                   </Button>
+                  {groupInviteUrl ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={handleRegenerateGroupInvite}
+                      disabled={isPreparingInvite}
+                      className="mt-2 h-11 w-full justify-center rounded-xl text-xs text-on-surface-variant"
+                    >
+                      Generar link nuevo (anula el actual)
+                    </Button>
+                  ) : null}
                 </div>
               </section>
             )}
@@ -923,6 +961,10 @@ export function AsadoDetailPage({
                 }
               />
             )}
+
+            {access?.role === 'guest_participant' && access.participant ? (
+              <GuestAccountCta asadoId={asado.id} participantName={access.participant.nombre} />
+            ) : null}
 
             <AsadoMembersPanel
               asadoId={asado.id}

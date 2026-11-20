@@ -11,5 +11,9 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['lib/**/*.test.ts', 'tests/**/*.test.ts'],
+    // lib/prisma.ts requires a URL at import time; tests use in-memory fakes and never connect.
+    env: {
+      DATABASE_URL: 'postgresql://test:test@127.0.0.1:1/never-connects',
+    },
   },
 })
