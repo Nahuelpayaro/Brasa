@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { getAsados, saveAsado, updateAsado } from '@/lib/asados-repository'
+import { apiErrorResponse, requireApiUser, requireAsadoOwner } from '@/lib/api-authz'
 import { getCurrentUser } from '@/lib/auth/server'
 import { asadoWriteSchema } from '@/lib/server-operation-schemas'
 import { getErrorMessage } from '@/lib/utils'
@@ -39,18 +40,12 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const user = await getCurrentUser()
-    if (!user) {
-      return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-    }
-
+    await requireApiUser()
     const payload = asadoWriteSchema.parse(await request.json())
+    await requireAsadoOwner(payload.id)
     await updateAsado(payload)
     return NextResponse.json({ ok: true })
   } catch (error) {
-    return NextResponse.json(
-      { error: getErrorMessage(error, 'No pudimos actualizar el asado') },
-      { status: 400 }
-    )
+    return apiErrorResponse(error, 'No pudimos actualizar el asado', 400)
   }
 }

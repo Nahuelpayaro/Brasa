@@ -482,8 +482,18 @@ export async function saveGastos(
   }, db)
 }
 
-export async function getNombresAsistentes(_client?: unknown, db: AsadosDbClient = prisma): Promise<string[]> {
+function visibleAsadosWhere(userId: string) {
+  return {
+    OR: [
+      { ownerUserId: userId },
+      { participants: { some: { userId } } },
+    ],
+  }
+}
+
+export async function getNombresAsistentes(userId: string, _client?: unknown, db: AsadosDbClient = prisma): Promise<string[]> {
   const participants = await db.asadoParticipant.findMany({
+    where: { asado: visibleAsadosWhere(userId) },
     select: { nombre: true },
     orderBy: [{ nombre: 'asc' }],
     take: 500,
@@ -501,8 +511,9 @@ export async function getNombresAsistentes(_client?: unknown, db: AsadosDbClient
     })
 }
 
-export async function getLugaresAsados(_client?: unknown, db: AsadosDbClient = prisma): Promise<string[]> {
+export async function getLugaresAsados(userId: string, _client?: unknown, db: AsadosDbClient = prisma): Promise<string[]> {
   const asados = await db.asado.findMany({
+    where: visibleAsadosWhere(userId),
     select: { lugar: true },
     orderBy: [{ lugar: 'asc' }],
     take: 500,

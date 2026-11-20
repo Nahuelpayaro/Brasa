@@ -8,6 +8,19 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const { id } = await params
     const context = await getAsadoAccessContext(id)
 
+    if (!context.canView) {
+      return NextResponse.json({
+        access: {
+          role: context.role,
+          canView: false,
+          canUploadPhotos: false,
+          canEditOwnExpense: false,
+          canManageParticipants: false,
+          participant: null,
+        },
+      })
+    }
+
     return NextResponse.json({
       access: {
         asado: context.asado,

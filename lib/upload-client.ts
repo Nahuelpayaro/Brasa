@@ -83,6 +83,7 @@ type SignedUploadResponse = {
     apiKey: string
     timestamp: number
     folder: string
+    allowedFormats: string
     signature: string
     uploadUrl: string
   }
@@ -123,6 +124,7 @@ async function uploadOneToCloudinary(file: File, asadoId: string): Promise<Cloud
   formData.append('api_key', signedUpload.apiKey)
   formData.append('timestamp', String(signedUpload.timestamp))
   formData.append('folder', signedUpload.folder)
+  formData.append('allowed_formats', signedUpload.allowedFormats)
   formData.append('signature', signedUpload.signature)
 
   const response = await fetch(signedUpload.uploadUrl, {
