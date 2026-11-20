@@ -1,10 +1,13 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { Suspense, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Flame } from 'lucide-react'
 import { signUp } from '@/lib/auth/hooks'
+import { MIN_PASSWORD_LENGTH, isPasswordLongEnough } from '@/lib/auth/password-policy'
+import { linkGuestSpotToAccount } from '@/lib/guest-account-link-client'
+import { getSafeRedirectPath } from '@/lib/safe-redirect'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -17,7 +20,7 @@ function getRegistroErrorMessage(message: string) {
   }
 
   if (normalized.includes('password')) {
-    return 'La contraseña no cumple los requisitos. Usá al menos 6 caracteres.'
+    return `La contraseña no cumple los requisitos. Usá al menos ${MIN_PASSWORD_LENGTH} caracteres.`
   }
 
   if (normalized.includes('name')) {
@@ -27,10 +30,13 @@ function getRegistroErrorMessage(message: string) {
   return 'No pudimos crear tu cuenta. Intentá de nuevo.'
 }
 
-export default function RegistroPage() {
+function RegistroForm() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const redirect = getSafeRedirectPath(searchParams.get('redirect'))
+  const comesFromInvite = redirect.startsWith('/asado/')
 
-  const [nombre, setNombre] = useState('')
+  const [nombre, setNombre] = useState(() => searchParams.get('nombre')?.slice(0, 80) ?? '')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -40,8 +46,8 @@ export default function RegistroPage() {
     e.preventDefault()
     setError(null)
 
-    if (password.length < 6) {
-      setError('La contraseña debe tener al menos 6 caracteres.')
+    if (!isPasswordLongEnough(password)) {
+      setError(`La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`)
       return
     }
 
@@ -60,7 +66,8 @@ export default function RegistroPage() {
         return
       }
 
-      router.push('/')
+      const linkedAsadoId = await linkGuestSpotToAccount()
+      router.push(redirect === '/' && linkedAsadoId ? `/asado/${linkedAsadoId}` : redirect)
       router.refresh()
     } catch (error) {
       const message = error instanceof Error ? error.message : ''
@@ -80,7 +87,9 @@ export default function RegistroPage() {
               Brasa
             </span>
           </div>
-          <p className="text-sm text-muted-foreground">Creá tu cuenta, prendé el fuego.</p>
+          <p className="text-sm text-muted-foreground">
+            {comesFromInvite ? 'Creá tu cuenta y quedate con tu lugar en el asado.' : 'Creá tu cuenta, prendé el fuego.'}
+          </p>
         </div>
 
         {/* Card */}
@@ -119,14 +128,14 @@ export default function RegistroPage() {
               <Input
                 id="password"
                 type="password"
-                placeholder="Mínimo 6 caracteres"
+                placeholder={`Mínimo ${MIN_PASSWORD_LENGTH} caracteres`}
                 autoComplete="new-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
               <p className="text-xs text-muted-foreground">
-                Usá al menos 6 caracteres.
+                Usá al menos {MIN_PASSWORD_LENGTH} caracteres.
               </p>
             </div>
 
@@ -144,11 +153,22 @@ export default function RegistroPage() {
 
         <p className="mt-4 text-center text-sm text-muted-foreground">
           ¿Ya tenés cuenta?{' '}
-          <Link href="/login" className="font-semibold text-primary hover:underline">
+          <Link
+            href={redirect === '/' ? '/login' : `/login?redirect=${encodeURIComponent(redirect)}`}
+            className="font-semibold text-primary hover:underline"
+          >
             Iniciá sesión
           </Link>
         </p>
       </div>
     </div>
+  )
+}
+
+export default function RegistroPage() {
+  return (
+    <Suspense>
+      <RegistroForm />
+    </Suspense>
   )
 }

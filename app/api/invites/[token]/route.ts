@@ -1,12 +1,16 @@
 import { NextResponse } from 'next/server'
 
-import { resolveGroupInviteToken } from '@/lib/asado-invites-repository'
+import { InviteError, isParticipantTaken, resolveGroupInviteToken } from '@/lib/asado-invites-repository'
+import { getCurrentUser } from '@/lib/auth/server'
 import { getErrorMessage } from '@/lib/utils'
 
 export async function GET(_request: Request, { params }: { params: Promise<{ token: string }> }) {
   try {
     const { token } = await params
-    const invite = await resolveGroupInviteToken(token)
+    const [invite, user] = await Promise.all([resolveGroupInviteToken(token), getCurrentUser()])
+    const viewerParticipant = user
+      ? invite.asado.participants.find((participant) => participant.userId === user.id) ?? null
+      : null
 
     return NextResponse.json({
       invite: {
@@ -18,24 +22,24 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
           lugar: invite.asado.lugar,
           notas: invite.asado.notas,
         },
-        participants: invite.asado.participants.map((participant: (typeof invite.asado.participants)[number]) => ({
+        participants: invite.asado.participants.map((participant) => ({
           id: participant.id,
           nombre: participant.nombre,
           linkedUser: Boolean(participant.userId),
+          taken: isParticipantTaken(participant),
         })),
+        viewer: {
+          loggedIn: Boolean(user),
+          isOwner: Boolean(user && invite.asado.ownerUserId === user.id),
+          participantId: viewerParticipant?.id ?? null,
+        },
       },
     })
   } catch (error) {
-    const message = getErrorMessage(error, 'Error al resolver invite')
-
-    if (message === 'Invite no encontrado') {
-      return NextResponse.json({ error: message }, { status: 404 })
+    if (error instanceof InviteError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status })
     }
 
-    if (message === 'Invite expirado o revocado') {
-      return NextResponse.json({ error: message }, { status: 410 })
-    }
-
-    return NextResponse.json({ error: message }, { status: 500 })
+    return NextResponse.json({ error: getErrorMessage(error, 'Error al resolver invite') }, { status: 500 })
   }
 }

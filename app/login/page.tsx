@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Flame } from 'lucide-react'
 import { signIn } from '@/lib/auth/hooks'
+import { linkGuestSpotToAccount } from '@/lib/guest-account-link-client'
+import { getSafeRedirectPath } from '@/lib/safe-redirect'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -27,7 +29,7 @@ function getLoginErrorMessage(message: string) {
 function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const redirect = searchParams.get('redirect') ?? '/'
+  const redirect = getSafeRedirectPath(searchParams.get('redirect'))
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -48,7 +50,8 @@ function LoginForm() {
         return
       }
 
-      router.push(redirect)
+      const linkedAsadoId = await linkGuestSpotToAccount()
+      router.push(redirect === '/' && linkedAsadoId ? `/asado/${linkedAsadoId}` : redirect)
       router.refresh()
     } catch (error) {
       const message = error instanceof Error ? error.message : ''
@@ -90,7 +93,15 @@ function LoginForm() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="password">Contraseña</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password">Contraseña</Label>
+                <Link
+                  href="/recuperar"
+                  className="inline-flex min-h-11 items-center text-xs font-semibold text-primary hover:underline"
+                >
+                  ¿Olvidaste tu contraseña?
+                </Link>
+              </div>
               <Input
                 id="password"
                 type="password"
@@ -116,7 +127,10 @@ function LoginForm() {
 
         <p className="mt-4 text-center text-sm text-muted-foreground">
           ¿No tenés cuenta?{' '}
-          <Link href="/registro" className="font-semibold text-primary hover:underline">
+          <Link
+            href={redirect === '/' ? '/registro' : `/registro?redirect=${encodeURIComponent(redirect)}`}
+            className="font-semibold text-primary hover:underline"
+          >
             Registrate
           </Link>
         </p>

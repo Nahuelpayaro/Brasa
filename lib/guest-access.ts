@@ -3,7 +3,12 @@ import 'server-only'
 import { cookies } from 'next/headers'
 
 import { getAsadoParticipantById } from '@/lib/asado-participants-repository'
-import { parseGuestParticipantCookieValue, GUEST_PARTICIPANT_COOKIE, type GuestClaimPayload } from '@/lib/guest-claim'
+import {
+  GUEST_PARTICIPANT_COOKIE,
+  isGuestClaimValidForParticipant,
+  parseGuestParticipantCookieValue,
+  type GuestClaimPayload,
+} from '@/lib/guest-claim'
 
 export async function getGuestParticipantClaim(): Promise<GuestClaimPayload | null> {
   const cookieStore = await cookies()
@@ -25,7 +30,7 @@ export async function getValidatedGuestParticipantClaim(asadoId: string) {
 
   const participant = await getAsadoParticipantById(claim.participantId)
 
-  if (!participant || participant.asadoId !== asadoId) {
+  if (!participant || !isGuestClaimValidForParticipant(claim, participant)) {
     return null
   }
 
