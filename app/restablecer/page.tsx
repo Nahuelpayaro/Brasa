@@ -8,7 +8,7 @@ import { AuthCardShell } from '@/components/auth-card-shell'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { MIN_PASSWORD_LENGTH, isPasswordLongEnough } from '@/lib/auth/password-policy'
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, isPasswordLongEnough } from '@/lib/auth/password-policy'
 import { resetPassword } from '@/lib/auth/hooks'
 
 const linkClassName = 'inline-flex min-h-11 items-center font-semibold text-primary hover:underline'
@@ -31,6 +31,11 @@ function RestablecerForm() {
 
     if (!isPasswordLongEnough(password)) {
       setError(`La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`)
+      return
+    }
+
+    if (password.length > MAX_PASSWORD_LENGTH) {
+      setError(`La contraseña puede tener hasta ${MAX_PASSWORD_LENGTH} caracteres.`)
       return
     }
 

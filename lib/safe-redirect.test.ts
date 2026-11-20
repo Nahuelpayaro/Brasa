@@ -14,6 +14,13 @@ describe('getSafeRedirectPath', () => {
     expect(getSafeRedirectPath('javascript:alert(1)')).toBe('/')
   })
 
+  it('falls back when control or whitespace characters could turn it into //host', () => {
+    expect(getSafeRedirectPath('/\t/evil.example')).toBe('/')
+    expect(getSafeRedirectPath('/\n/evil.example')).toBe('/')
+    expect(getSafeRedirectPath(decodeURIComponent('/%09/evil.example'))).toBe('/')
+    expect(getSafeRedirectPath('/ /evil.example')).toBe('/')
+  })
+
   it('falls back when missing', () => {
     expect(getSafeRedirectPath(null, '/inicio')).toBe('/inicio')
     expect(getSafeRedirectPath('')).toBe('/')

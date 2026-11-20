@@ -5,6 +5,8 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
 
 export type InvitesDbClient = Pick<typeof prisma, 'asadoInvite' | 'asado' | 'asadoParticipant' | '$transaction'>
+/** Enough for link lifecycle helpers; also satisfied by a transaction client. */
+type InviteLinksDbClient = Pick<typeof prisma, 'asadoInvite'>
 
 export const GROUP_INVITE_TTL_MS = 30 * 24 * 60 * 60 * 1000
 
@@ -62,7 +64,7 @@ export function isParticipantTaken(participant: { userId: string | null; guestCl
   return Boolean(participant.userId || participant.guestClaimId)
 }
 
-export async function getGroupInviteForAsado(asadoId: string, db: InvitesDbClient = prisma, now: Date = new Date()) {
+export async function getGroupInviteForAsado(asadoId: string, db: InviteLinksDbClient = prisma, now: Date = new Date()) {
   return db.asadoInvite.findFirst({
     where: {
       asadoId,
@@ -76,7 +78,7 @@ export async function getGroupInviteForAsado(asadoId: string, db: InvitesDbClien
 
 export async function createOrGetGroupInviteForAsado(
   input: { asadoId: string; createdByUserId?: string | null },
-  db: InvitesDbClient = prisma,
+  db: InviteLinksDbClient = prisma,
   now: Date = new Date(),
 ) {
   const existingInvite = await getGroupInviteForAsado(input.asadoId, db, now)
@@ -100,13 +102,25 @@ export async function createOrGetGroupInviteForAsado(
  * Revokes every active group link of the asado. Participants already claimed keep
  * their access: it is bound to the participant (userId or guestClaimId), not to the token.
  */
-export async function revokeGroupInvitesForAsado(asadoId: string, db: InvitesDbClient = prisma, now: Date = new Date()) {
+export async function revokeGroupInvitesForAsado(asadoId: string, db: InviteLinksDbClient = prisma, now: Date = new Date()) {
   const result = await db.asadoInvite.updateMany({
     where: { asadoId, type: 'GROUP', revokedAt: null },
     data: { revokedAt: now },
   })
 
   return result.count
+}
+
+/** Revoke and recreate in one transaction, so a failure never leaves the asado without a link. */
+export async function regenerateGroupInviteForAsado(
+  input: { asadoId: string; createdByUserId?: string | null },
+  db: InvitesDbClient = prisma,
+  now: Date = new Date(),
+) {
+  return db.$transaction(async (tx) => {
+    await revokeGroupInvitesForAsado(input.asadoId, tx, now)
+    return createOrGetGroupInviteForAsado(input, tx, now)
+  })
 }
 
 export async function getInviteByToken(token: string, db: InvitesDbClient = prisma) {
@@ -259,7 +273,8 @@ export async function claimParticipantFromGroupInvite(
   } catch (error) {
     // A concurrent claim can link the same user twice in one asado: @@unique([asadoId, userId]).
     if (isUniqueConstraintError(error)) {
-      throw new InviteError('ALREADY_LINKED')
+      const invite = await db.asadoInvite.findUnique({ where: { token: input.token }, select: { asadoId: true } })
+      throw new InviteError('ALREADY_LINKED', invite?.asadoId ?? null)
     }
 
     throw error

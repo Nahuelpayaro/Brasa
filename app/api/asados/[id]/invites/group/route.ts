@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 import {
   createOrGetGroupInviteForAsado,
   getGroupInviteForAsado,
-  revokeGroupInvitesForAsado,
+  regenerateGroupInviteForAsado,
 } from '@/lib/asado-invites-repository'
 import { assertAsadoOwner } from '@/lib/asado-participants-repository'
 import { requireAuth } from '@/lib/auth/server'
@@ -90,8 +90,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     const { id } = await params
     await assertAsadoOwner(id, user.id)
 
-    await revokeGroupInvitesForAsado(id)
-    const invite = await createOrGetGroupInviteForAsado({
+    const invite = await regenerateGroupInviteForAsado({
       asadoId: id,
       createdByUserId: user.id,
     })

@@ -2,15 +2,18 @@ import { NextResponse } from 'next/server'
 
 import { InviteError, isParticipantTaken, resolveGroupInviteToken } from '@/lib/asado-invites-repository'
 import { getCurrentUser } from '@/lib/auth/server'
+import { getValidatedGuestParticipantClaim } from '@/lib/guest-access'
 import { getErrorMessage } from '@/lib/utils'
 
 export async function GET(_request: Request, { params }: { params: Promise<{ token: string }> }) {
   try {
     const { token } = await params
     const [invite, user] = await Promise.all([resolveGroupInviteToken(token), getCurrentUser()])
+    // A guest who already took a spot through this asado's link goes straight back to it.
+    const guestAccess = user ? null : await getValidatedGuestParticipantClaim(invite.asado.id)
     const viewerParticipant = user
       ? invite.asado.participants.find((participant) => participant.userId === user.id) ?? null
-      : null
+      : guestAccess?.participant ?? null
 
     return NextResponse.json({
       invite: {

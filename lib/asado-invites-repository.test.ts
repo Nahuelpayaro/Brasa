@@ -5,6 +5,7 @@ import {
   createOrGetGroupInviteForAsado,
   GROUP_INVITE_TTL_MS,
   InviteError,
+  regenerateGroupInviteForAsado,
   revokeGroupInvitesForAsado,
   resolveGroupInviteToken,
   type InvitesDbClient,
@@ -173,6 +174,19 @@ describe('group link lifecycle', () => {
   })
 })
 
+describe('regenerateGroupInviteForAsado', () => {
+  it('revokes the current link and returns a new one that expires in 30 days', async () => {
+    const { client, state } = setup()
+
+    const invite = await regenerateGroupInviteForAsado({ asadoId: 'asado-1', createdByUserId: 'owner-user' }, client, NOW)
+
+    expect(invite.token).not.toBe('token-1')
+    expect(invite.expiresAt?.getTime()).toBe(NOW.getTime() + GROUP_INVITE_TTL_MS)
+    expect(state.invites.find((row) => row.token === 'token-1')?.revokedAt).toEqual(NOW)
+    expect(state.invites.filter((row) => row.revokedAt === null)).toHaveLength(1)
+  })
+})
+
 describe('claimParticipantFromGroupInvite: logged-in user', () => {
   it('links the participant to the account and creates no guest claim', async () => {
     const { client, state } = setup()
@@ -212,5 +226,22 @@ describe('claimParticipantFromGroupInvite: logged-in user', () => {
       409,
     )
     expect(state.participants[0].userId).toBeNull()
+  })
+})
+
+describe('claimParticipantFromGroupInvite: same user racing for two participants', () => {
+  it('reports ALREADY_LINKED with the asado id so the page can redirect', async () => {
+    const { client, state } = setup()
+
+    const results = await Promise.allSettled([
+      claimParticipantFromGroupInvite({ token: 'token-1', participantId: 'p-juan', userId: 'user-x' }, client, NOW),
+      claimParticipantFromGroupInvite({ token: 'token-1', participantId: 'p-ana', userId: 'user-x' }, client, NOW),
+    ])
+
+    const rejected = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected')
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+    expect(rejected).toHaveLength(1)
+    expect(rejected[0].reason).toMatchObject({ code: 'ALREADY_LINKED', asadoId: 'asado-1' })
+    expect(state.participants.filter((participant) => participant.userId === 'user-x')).toHaveLength(1)
   })
 })
