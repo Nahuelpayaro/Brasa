@@ -17,11 +17,11 @@ Done when (verbatim from PM): "un invitado sin cuenta confirma, carga su gasto, 
 
 ## Tasks
 
-- T1 (S1, S2, S3, S7) invitation claim hardening, expiry, revoke, logged-in linking. Route: inline (writers unavailable outside the session clone). Status: done, uncommitted until T4 OK. Commit: pending.
-- T2 (S4, S7) guest to account conversion. Route: inline. Status: done, uncommitted until T4 OK. Commit: pending.
-- T3 (S5, S6, S7) auth: mailer, reset, verification, rate limit storage, min 8. Route: inline. Status: done, uncommitted until T4 OK. Commit: pending.
-- T4 migration `invite_claims_and_rate_limit` (schema already edited; SQL from `prisma migrate diff` matches the proposal). Route: parent, after PM OK. Status: blocked on PM OK. Commit: pending.
-- T5 end-to-end check against a disposable local Postgres, PR. Route: parent. Status: e2e 46/46 PASS on uncommitted tree; rerun after rebase, then PR. Commit: pending.
+- T1 (S1, S2, S3, S7) invitation claim hardening, expiry, revoke, logged-in linking. Route: inline. Status: done. Commits: 94a90a3, 883c2ec, 4ff006c.
+- T2 (S4, S7) guest to account conversion. Route: inline. Status: done. Commits: 94a90a3, 883c2ec.
+- T3 (S5, S6, S7) auth: mailer, reset, verification, rate limit storage, min 8. Route: inline. Status: done. Commit: a3a1741.
+- T4 migration `invite_claims_and_rate_limit`. Route: parent. Status: done (approved by Nahuel 20/11, local only; production after PR review). Commit: dba94d9.
+- T5 end-to-end check against a disposable local Postgres, PR. Route: parent. Status: done, e2e 47/47 on 4ff006c.
 
 ## Log
 
@@ -31,3 +31,6 @@ Done when (verbatim from PM): "un invitado sin cuenta confirma, carga su gasto, 
 - L4 Writers could not run: subagent writers only accept worktrees of the session clone and the session runs outside the repo; implemented inline.
 - L5 Evidence 20/11: `pnpm test` 48 passed; `tsc --noEmit` clean; `pnpm lint` clean; `pnpm build` OK; e2e smoke against disposable Postgres 16 + local Neon proxy (migration applied only there) 46/46 PASS: 7-char password 400, guest claims, second guest 409, concurrent claims 200/409, guest loads expense, guest signs up and keeps participant and expense, logged-in claim links account and detail answers 200, second claim 409 ALREADY_LINKED, revoke gives new token and old 410, claimed guest keeps access, non-owner revoke 403, expired 410, verification email on sign-up, reset flow end to end, token reuse 400, sign-in 429 after 5 attempts with the counter in `rate_limits` (key `ip|path`).
 - L6 Dev 2 suggested relaxing the `getAsadoDetailById` filter for guests; not needed: logged-in claims now set `userId`, so the existing filter matches. Not touched.
+- L7 PM 20/11 (Nahuel): migration "Aprobada", local only; email verification "No bloqueante".
+- L8 Native review review-d59ca8c06ed30164 (risk, resilience, reliability) on dba94d9..08a6110: one blocking finding (legacy guest cookies dropped on deploy), fixed in 883c2ec; approved and acknowledged. Advisory findings fixed in 4ff006c: control characters in redirects, guest reopening the link, asado id lost in a same-user race, atomic link regeneration, max password length on reset. Open follow-ups: owner can release a guest-held spot; confirm before linking a guest cookie on login on shared devices; prune old rate_limits rows; route-level tests. Review mode was then set off for this clone by someone else, so 4ff006c is covered by tests and e2e, not by native review.
+- L9 Evidence on 4ff006c: pnpm test 54 passed, tsc clean, lint clean, e2e 47/47 against disposable Postgres with the committed migrations.
