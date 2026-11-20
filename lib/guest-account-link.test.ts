@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { claimParticipantFromGroupInvite, type InvitesDbClient } from '@/lib/asado-invites-repository'
-import { linkGuestClaimToUser, type GuestAccountLinkDbClient } from '@/lib/guest-account-link'
+import { adoptLegacyGuestClaim, linkGuestClaimToUser, type GuestAccountLinkDbClient } from '@/lib/guest-account-link'
 import {
   createGuestParticipantCookieValue,
   isGuestClaimValidForParticipant,
@@ -41,7 +41,7 @@ describe('guest cookie', () => {
     expect(parseGuestParticipantCookieValue(`${forged}.${signature}`)).toBeNull()
   })
 
-  it('rejects an old cookie without guestClaimId', () => {
+  it('reads an old cookie without guestClaimId as legacy with a stable derived id', () => {
     const legacy = createGuestParticipantCookieValue({
       asadoId: 'asado-1',
       participantId: 'p-juan',
@@ -49,7 +49,12 @@ describe('guest cookie', () => {
       claimedAt: NOW.toISOString(),
     } as unknown as Parameters<typeof createGuestParticipantCookieValue>[0])
 
-    expect(parseGuestParticipantCookieValue(legacy)).toBeNull()
+    const first = parseGuestParticipantCookieValue(legacy)
+    const second = parseGuestParticipantCookieValue(legacy)
+
+    expect(first).toMatchObject({ participantId: 'p-juan', legacy: true })
+    expect(first?.guestClaimId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+    expect(second?.guestClaimId).toBe(first?.guestClaimId)
   })
 
   it('only grants access while the participant keeps the same guest claim and has no account', () => {
@@ -108,5 +113,36 @@ describe('linkGuestClaimToUser', () => {
 
     expect(result).toEqual({ status: 'already_linked', asadoId: 'asado-1', participantId: 'p-juan' })
     expect(state.participants[1]).toMatchObject({ userId: null, guestClaimId: 'claim-ana' })
+  })
+})
+
+describe('adoptLegacyGuestClaim', () => {
+  const legacyClaim = { legacy: true, asadoId: 'asado-1', participantId: 'p-juan', guestClaimId: 'derived-1', claimedAt: NOW.toISOString() }
+
+  it('keeps the place of a guest whose cookie predates guest_claim_id', async () => {
+    const { links, state } = setup()
+
+    expect(await adoptLegacyGuestClaim(legacyClaim, links)).toBe(true)
+
+    expect(state.participants[0]).toMatchObject({ guestClaimId: 'derived-1', guestClaimedAt: NOW, userId: null })
+    expect(isGuestClaimValidForParticipant(legacyClaim, state.participants[0])).toBe(true)
+    const linked = await linkGuestClaimToUser({ participantId: 'p-juan', guestClaimId: 'derived-1', userId: 'user-juan' }, links)
+    expect(linked.status).toBe('linked')
+  })
+
+  it('does not take a participant someone else already holds', async () => {
+    const { links, state } = setup([
+      { id: 'p-juan', nombre: 'Juan', guestClaimId: 'claim-otro', guestClaimedAt: NOW },
+    ])
+
+    expect(await adoptLegacyGuestClaim(legacyClaim, links)).toBe(false)
+    expect(state.participants[0].guestClaimId).toBe('claim-otro')
+  })
+
+  it('does nothing for current cookies', async () => {
+    const { links, state } = setup()
+
+    expect(await adoptLegacyGuestClaim({ ...legacyClaim, legacy: false }, links)).toBe(false)
+    expect(state.participants[0].guestClaimId).toBeNull()
   })
 })

@@ -2,7 +2,7 @@ import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 
 import { getCurrentUser } from '@/lib/auth/server'
-import { linkGuestClaimToUser } from '@/lib/guest-account-link'
+import { adoptLegacyGuestClaim, linkGuestClaimToUser } from '@/lib/guest-account-link'
 import { GUEST_PARTICIPANT_COOKIE, parseGuestParticipantCookieValue } from '@/lib/guest-claim'
 import { getErrorMessage } from '@/lib/utils'
 
@@ -24,6 +24,7 @@ export async function POST() {
       return new NextResponse(null, { status: 204 })
     }
 
+    await adoptLegacyGuestClaim(claim)
     const result = await linkGuestClaimToUser({
       participantId: claim.participantId,
       guestClaimId: claim.guestClaimId,

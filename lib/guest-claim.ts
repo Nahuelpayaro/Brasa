@@ -25,12 +25,28 @@ export function getGuestParticipantCookieOptions() {
   }
 }
 
-function isGuestClaimPayload(value: unknown): value is GuestClaimPayload {
+/** `legacy`: cookie issued before guest_claim_id existed; its id is derived, see deriveLegacyGuestClaimId. */
+export type ParsedGuestClaim = GuestClaimPayload & { legacy: boolean }
+
+type LegacyGuestClaimPayload = Omit<GuestClaimPayload, 'guestClaimId'>
+
+function hasStringFields(value: unknown, keys: string[]): value is Record<string, string> {
   if (typeof value !== 'object' || value === null) return false
   const record = value as Record<string, unknown>
-  return ['asadoId', 'participantId', 'guestClaimId', 'inviteToken', 'claimedAt'].every(
-    (key) => typeof record[key] === 'string' && (record[key] as string).length > 0,
-  )
+  return keys.every((key) => typeof record[key] === 'string' && (record[key] as string).length > 0)
+}
+
+const LEGACY_KEYS = ['asadoId', 'participantId', 'inviteToken', 'claimedAt']
+
+/**
+ * Cookies signed before guest_claim_id existed carry no claim id. Their id is derived from the
+ * signed payload, so the first visit can adopt the still-free participant and keep the guest's place.
+ */
+export function deriveLegacyGuestClaimId(claim: Pick<LegacyGuestClaimPayload, 'participantId' | 'inviteToken' | 'claimedAt'>) {
+  const hex = createHmac('sha256', getGuestClaimSecret())
+    .update(`legacy-guest-claim:${claim.participantId}:${claim.inviteToken}:${claim.claimedAt}`)
+    .digest('hex')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
 }
 
 /** The guest owns the participant only while the participant still carries this exact claim and no account. */
@@ -67,7 +83,7 @@ export function createGuestParticipantCookieValue(payload: GuestClaimPayload) {
   return `${encodedPayload}.${signature}`
 }
 
-export function parseGuestParticipantCookieValue(value: string) {
+export function parseGuestParticipantCookieValue(value: string): ParsedGuestClaim | null {
   const [encodedPayload, signature] = value.split('.')
 
   if (!encodedPayload || !signature) {
@@ -84,7 +100,17 @@ export function parseGuestParticipantCookieValue(value: string) {
 
   try {
     const payload: unknown = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'))
-    return isGuestClaimPayload(payload) ? payload : null
+    if (!hasStringFields(payload, LEGACY_KEYS)) return null
+    const legacyPayload: LegacyGuestClaimPayload = {
+      asadoId: payload.asadoId,
+      participantId: payload.participantId,
+      inviteToken: payload.inviteToken,
+      claimedAt: payload.claimedAt,
+    }
+    if (hasStringFields(payload, ['guestClaimId'])) {
+      return { ...legacyPayload, guestClaimId: payload.guestClaimId, legacy: false } satisfies ParsedGuestClaim
+    }
+    return { ...legacyPayload, guestClaimId: deriveLegacyGuestClaimId(legacyPayload), legacy: true } satisfies ParsedGuestClaim
   } catch {
     return null
   }

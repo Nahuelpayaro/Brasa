@@ -14,6 +14,25 @@ function isUniqueConstraintError(error: unknown) {
 }
 
 /**
+ * Transition for guests whose cookie predates guest_claim_id: the first visit stamps the
+ * cookie's derived id on the participant, only while nobody else holds it.
+ */
+export async function adoptLegacyGuestClaim(
+  claim: { legacy: boolean; asadoId: string; participantId: string; guestClaimId: string; claimedAt: string },
+  db: GuestAccountLinkDbClient = prisma,
+) {
+  if (!claim.legacy) return false
+
+  const claimedAt = new Date(claim.claimedAt)
+  const adopted = await db.asadoParticipant.updateMany({
+    where: { id: claim.participantId, asadoId: claim.asadoId, userId: null, guestClaimId: null },
+    data: { guestClaimId: claim.guestClaimId, guestClaimedAt: Number.isNaN(claimedAt.getTime()) ? new Date() : claimedAt },
+  })
+
+  return adopted.count === 1
+}
+
+/**
  * Turns a guest claim into an account link: the same participant row gets the user,
  * so its gastos, photos and division entries stay where they were.
  */
