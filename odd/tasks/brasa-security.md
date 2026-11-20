@@ -24,12 +24,15 @@ Out of scope: invite/claim flow and account flow (password reset, email verifica
 | ID | Specs | Route | Commit |
 |---|---|---|---|
 | T1 | S6 | inline | 81e30c0 |
-| T2 | S1, S2 | worker | |
-| T3 | S5 | worker | |
-| T4 | S3, S4 | worker, after T2/T3 | |
+| T2 | S1, S2 | inline (writer subagents cannot bootstrap here) | d803cc7 |
+| T3 | S5 | inline | 60a9fdb |
+| T4 | S3, S4 | inline | fb8868b, 076c651 |
 | T5 | S7 | inline: smoke, audit, push, PR | |
 
 ## Log
 
 - **L1** (Zoro, 20/11, verbatim): "Tu parte: SEGURIDAD (bloqueantes 1, 3 y 9 de tu auditoría): Permisos de la API: PUT/DELETE solo dueño; GET de asado, contactos, divisiones y autocompletado solo con acceso; /access sin datos; asadoId validado en divisiones; tests de API por ruta (dueño, otro usuario, anónimo). Actualizar Next (≥16.4.1), better-auth (≥1.7.7) y las transitivas con vulnerabilidades; CI con lint, typecheck (después de prisma generate) y tests. Cloudinary endurecido y cabeceras de seguridad. Sacar .mcp.json del repo (agregar a .gitignore). NO uses el token. Nahuel lo revoca en Supabase. NO toques la invitación ni el flujo de cuenta: eso lo hace Dev 3 en paralelo. Coordinen si tocan el mismo archivo (lib/asados-repository.ts probablemente): el que llega segundo rebasea. Reglas: rama feat/brasa-security en tu propio worktree, commits chicos, push de la rama y PR a main para que Nahuel revise. Nada contra la base de producción ni Vercel. Si una actualización rompe algo grande, frená y avisame. Terminado cuando: tu smoke de seguridad (el de la auditoría) da 403/401 donde antes daba 200, pnpm audit sin críticas ni altas de next/better-auth, CI verde, PR abierto. Fecha: mié 25/11."
 - **L2** T1 done: `.mcp.json` untracked in 81e30c0 (already in `.gitignore`). Developers with a local `.mcp.json` must back it up before pulling, since git removes tracked files deleted upstream.
+- **L3** T2: 33 route tests written first (16 RED for the right reason), then fixed; 45/45 green. Access is checked in the routes through `lib/api-authz.ts`; `getAsadoDetailById` untouched (Dev 3 owns it).
+- **L4** T3: Cloudinary upload API has no per-request max file size, so the 10 MB cap stays client-side. CSP keeps `'unsafe-inline'` for scripts because Next.js App Router and next-themes inject inline scripts; nonce-based CSP via `proxy.ts` is a follow-up. `upgrade-insecure-requests` left out (breaks `next start` over plain http locally; HSTS covers production).
+- **L5** T4: pnpm audit 106 (6 critical, 50 high) -> 4 (3 moderate, 1 low, dev tooling only). zod 3 -> 4 was needed (advisory only fixed in 4.6.6); `vite` added as an explicit devDependency because pnpm overrides do not reach auto-installed peers. eslint-config-next 16.4 adds React Compiler rules (`react-hooks/refs`, `set-state-in-effect`, `preserve-manual-memoization`) that flag 26 existing sites; downgraded to warnings, refactor is a follow-up.
