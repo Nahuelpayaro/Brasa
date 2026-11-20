@@ -5,9 +5,9 @@ import type { Division } from '@/lib/types'
 
 type DivisionesDbClient = typeof prisma
 
-export async function getDivisiones(userId?: string, _client?: unknown, db: DivisionesDbClient = prisma): Promise<Division[]> {
+export async function getDivisiones(userId: string, _client?: unknown, db: DivisionesDbClient = prisma): Promise<Division[]> {
   const divisiones = await db.division.findMany({
-    where: userId ? { createdByUserId: userId } : undefined,
+    where: { createdByUserId: userId },
     orderBy: [{ createdAt: 'desc' }],
     include: {
       participantes: {

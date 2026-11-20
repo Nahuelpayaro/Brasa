@@ -7,9 +7,9 @@ import { normalizarNombre } from '@/lib/utils'
 
 type ContactosDbClient = typeof prisma
 
-export async function getContactos(userId?: string, _client?: unknown, db: ContactosDbClient = prisma): Promise<Contacto[]> {
+export async function getContactos(userId: string, _client?: unknown, db: ContactosDbClient = prisma): Promise<Contacto[]> {
   const contactos = await db.contacto.findMany({
-    where: userId ? { createdByUserId: userId } : undefined,
+    where: { createdByUserId: userId },
     orderBy: [{ nombre: 'asc' }],
     select: {
       id: true,
@@ -42,13 +42,13 @@ export async function getContactos(userId?: string, _client?: unknown, db: Conta
 }
 
 export async function getNombresContactoYAsistentes(
-  userId?: string,
+  userId: string,
   _client?: unknown,
   db: ContactosDbClient = prisma,
 ): Promise<string[]> {
   const [contactos, asistentes] = await Promise.all([
     getContactos(userId, undefined, db),
-    getNombresAsistentes(undefined, db),
+    getNombresAsistentes(userId, undefined, db),
   ])
   const vistos = new Set<string>()
 

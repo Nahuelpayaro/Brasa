@@ -134,7 +134,7 @@ export function AsadoForm({
 
     if (!validacion.success) {
       const nuevosErrores: Record<string, string> = {}
-      validacion.error.errors.forEach((err) => {
+      validacion.error.issues.forEach((err) => {
         if (err.path[0]) nuevosErrores[String(err.path[0])] = err.message
       })
       setErrores(nuevosErrores)
